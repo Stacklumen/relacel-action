@@ -8,7 +8,9 @@
  *               run (the checkout is deepened when it is shallow), then only
  *               the commits since the last scan Relacel recorded. A secret
  *               removed from the files is still in the history, and still
- *               needs rotating.
+ *               needs rotating. Relacel's hosted runner fetches a bounded
+ *               history itself and asks for no deepening (deepen: false); the
+ *               note it passes says how far back that reaches.
  *
  * What is sent per secret: its rule, file, line, the commit that added it
  * (history only), its entropy, and a fingerprint. The author, email and
@@ -80,9 +82,12 @@ async function git(args, cwd) {
 
 /**
  * Scan. `history`: 'full', 'none', or a commit to scan after ('<sha>': the
- * last one Relacel recorded). Resolves with the secrets and what was scanned.
+ * last one Relacel recorded). `deepen`: fetch the rest of a shallow
+ * checkout's history first (the Action's default); off, a shallow checkout
+ * is read as it is and `shallowNote` says so. Resolves with the secrets and
+ * what was scanned.
  */
-export async function scanSecrets({bin, root, history = 'full', tracked, timeoutMs}) {
+export async function scanSecrets({bin, root, history = 'full', tracked, timeoutMs, deepen = true, shallowNote = null}) {
   const files = await leaks(bin, ['dir', root], root, timeoutMs);
   if (!files.out) return {status: 'failed', reason: files.timedOut ? 'Timed out.' : clip(files.stderr || `exit ${files.code}`, 500), secrets: [], history: null};
   const trackedSet = tracked ? new Set(tracked) : null;
@@ -98,10 +103,12 @@ export async function scanSecrets({bin, root, history = 'full', tracked, timeout
     const head = (await git(['rev-parse', 'HEAD'], root)).stdout.trim() || null;
     const shallow = (await git(['rev-parse', '--is-shallow-repository'], root)).stdout.trim() === 'true';
     let from = history !== 'full' && /^[0-9a-f]{40}$/.test(history) ? history : null;
-    if (shallow) {
+    if (shallow && deepen) {
       /* The default checkout has one commit: deepen it for the history scan. */
-      const deepen = await git(['fetch', '--unshallow', '--quiet', '--no-tags'], root);
-      if (deepen.code !== 0) hist.note = 'The checkout is shallow and could not be deepened, so only its newest commit was read. Set fetch-depth: 0 on actions/checkout.';
+      const deepened = await git(['fetch', '--unshallow', '--quiet', '--no-tags'], root);
+      if (deepened.code !== 0) hist.note = 'The checkout is shallow and could not be deepened, so only its newest commit was read. Set fetch-depth: 0 on actions/checkout.';
+    } else if (shallow && shallowNote) {
+      hist.note = shallowNote;
     }
     if (from && (await git(['cat-file', '-e', `${from}^{commit}`], root)).code !== 0) from = null;
     const args = ['git', root];

@@ -2,6 +2,14 @@
 
 Security scanning in your own CI, gated in Relacel's Queue.
 
+**This Action is optional.** Once a repository is connected to Relacel with
+Security on, Relacel scans it itself, with nothing added to the repository:
+it copies the default branch into an isolated, short-lived sandbox, runs this
+repository's own scan there (`src/hosted.mjs`, the same engines, checksums
+and rule packs as below), and deletes the copy after the scan. Add the Action
+when you also want every pull request scanned in your own CI and gated before
+it merges.
+
 The Relacel Action scans a repository on every push to its default branch,
 every pull request and once a week, with open-source engines at pinned,
 verified versions:
@@ -86,6 +94,15 @@ Security on for it.
 * **Pull requests from forks** get no OIDC token from GitHub, so their results
   stay in the run (the job summary lists them) and the job does not fail on
   Relacel's gate.
+
+## Relacel's own scans
+
+`src/hosted.mjs` is the entry Relacel's hosted runner uses. It runs the same
+scan as the Action (`src/scan.mjs`: detection, the pinned and verified
+engines, the rule packs, the bounded envelope) on a checkout Relacel has
+already made, with a bounded history it does not deepen, and writes the
+envelope to a file. It sends nothing and prints only counts and engine
+states. Relacel pins the exact commit of this repository it runs.
 
 ## Inputs
 
