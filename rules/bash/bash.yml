@@ -1,0 +1,356 @@
+# Relacel rule pack: Bash and POSIX shell scripts. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.bash.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.bash.code-injection.eval-dynamic
+    languages: [bash]
+    severity: ERROR
+    message: eval runs text built from variables as shell code, so a value with ; $( ) or backticks runs extra commands. Call the command directly with quoted arguments, or use an array.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: eval $CODE
+      - metavariable-regex:
+          metavariable: $CODE
+          regex: ^(?!')(?!"?\$\()(.*\$|.*`)
+
+  - id: relacel.bash.code-injection.pipe-to-shell
+    languages: [bash]
+    severity: ERROR
+    message: A script is downloaded and run in one step, so whoever controls the server or the network path runs code here. Download to a file, check its SHA-256 or signature, then run it.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $DL ... | $SH ...
+          - pattern: $DL ... | sudo ... $SH ...
+          - pattern: $SH <($DL ...)
+          - pattern: $SH -c "$($DL ...)"
+          - pattern: source <($DL ...)
+      - metavariable-regex:
+          metavariable: $DL
+          regex: ^(curl|wget)$
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^(sh|bash|zsh|dash|ksh|python|python3|perl|ruby|node)$
+
+  - id: relacel.bash.command-injection.shell-c-dynamic
+    languages: [bash]
+    severity: ERROR
+    message: A shell is started with -c and a command built from variables (or find/xargs {} placeholders), so a crafted value or file name runs extra commands. Pass the value as a positional argument (sh -c 'cmd "$1"' _ "$value").
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $SH -c $CMD ...
+          - pattern: sudo ... $SH -c $CMD ...
+          - pattern: su ... -c $CMD ...
+          - pattern: find ... -exec $SH -c $CMD ...
+          - pattern: xargs ... $SH -c $CMD ...
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^(?!')(?!"\$\((curl|wget)\b).*(\$|`|\{\})
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh)$
+
+  - id: relacel.bash.command-injection.input-as-command
+    languages: [bash]
+    severity: ERROR
+    message: A command substitution runs a script argument or request value as the command itself, so the caller chooses what runs. Map the input to a fixed list of allowed commands with a case statement.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-regex: (\$\(|`)\s*"?\$\{?([1-9]|@|\*|QUERY_STRING|REPLY)\}?"?\s*(\)|`|\s)
+
+  - id: relacel.bash.tls-verification-disabled.curl-wget-insecure
+    languages: [bash]
+    severity: ERROR
+    message: curl -k/--insecure or wget --no-check-certificate turns off certificate checks, so anyone on the network can change what is downloaded. Fix the CA trust (--cacert, --ca-certificate) instead.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: curl ... $FLAG ...
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^(--insecure|--proxy-insecure|-[a-zA-Z]*k[a-zA-Z]*)$
+      - pattern: wget ... --no-check-certificate ...
+
+  - id: relacel.bash.tls-verification-disabled.tool-verification-off
+    languages: [bash]
+    severity: ERROR
+    message: Certificate checks are turned off for a tool (git, npm, pip, Node, kubectl, helm), so its traffic can be read and changed. Install the right CA certificate instead of disabling verification.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: git ... -c http.sslVerify=false ...
+      - pattern: git config ... http.sslVerify false
+      - pattern: npm config set strict-ssl false
+      - pattern: yarn config set strict-ssl false
+      - pattern: pip ... --trusted-host ...
+      - pattern: pip3 ... --trusted-host ...
+      - patterns:
+          - pattern: $TOOL ... $FLAG ...
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^--insecure-skip-tls-verify(=true)?$
+      - pattern-regex: \b(NODE_TLS_REJECT_UNAUTHORIZED=["']?0|GIT_SSL_NO_VERIFY=["']?(1|true)|PYTHONHTTPSVERIFY=["']?0)\b
+
+  - id: relacel.bash.hardcoded-credentials.assigned-secret
+    languages: [bash]
+    severity: ERROR
+    message: A password, secret or key is written into the script. Read it from the environment, a secrets manager or a file with tight permissions at run time.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: $NAME=$VALUE
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(.*_)?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|secret_access_key|private_?key|auth_?token|access_?token|client_?secret|token)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^["']?(?!(changeme|change-me|example|placeholder|xxx+|\*+|<.*>|your[-_].*)["']?$)[^$`\s'"]{6,}["']?$
+
+  - id: relacel.bash.hardcoded-credentials.secret-on-command-line
+    languages: [bash]
+    severity: ERROR
+    message: A password or token is written on a command line, where it is stored in the script and visible to other users in the process list. Use an option file, a prompt, or an environment variable set from a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798", "CWE-214"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: mysql ... $PW ...
+              - pattern: mysqldump ... $PW ...
+              - pattern: mariadb ... $PW ...
+          - metavariable-regex:
+              metavariable: $PW
+              regex: ^-p[^$"'\s]{4,}$
+      - patterns:
+          - pattern-either:
+              - pattern: curl ... -u $CRED ...
+              - pattern: curl ... --user $CRED ...
+          - metavariable-regex:
+              metavariable: $CRED
+              regex: ^["']?[^$:\s'"]+:[^$\s'"]{4,}["']?$
+      - patterns:
+          - pattern: sshpass -p $PW ...
+          - metavariable-regex:
+              metavariable: $PW
+              regex: ^["']?[^$\s'"]{4,}["']?$
+      - patterns:
+          - pattern: $CMD ... $OPT ...
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^--(password|passwd|token|api-key|client-secret)=["']?[^$\s'"]{4,}["']?$
+
+  - id: relacel.bash.insecure-randomness.random-for-secret
+    languages: [bash]
+    severity: WARNING
+    message: $RANDOM is a 15-bit predictable number, so a password or token made from it can be guessed quickly. Use openssl rand -hex 32 or read from /dev/urandom.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: $NAME=$VALUE
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(password|passwd|pwd|secret|token|api_?key|salt|nonce|otp|pin|session).*
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: .*\bRANDOM\b.*
+
+  - id: relacel.bash.weak-hash.md5-sha1-checksum
+    languages: [bash]
+    severity: WARNING
+    message: A download or file is checked with MD5 or SHA-1, which can be forged to match. Check it with sha256sum -c (or shasum -a 256 -c) against a published SHA-256.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328", "CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: md5sum ... -c ...
+      - pattern: md5sum ... --check ...
+      - pattern: sha1sum ... -c ...
+      - pattern: sha1sum ... --check ...
+      - pattern: shasum ... -a 1 ...
+      - patterns:
+          - pattern-either:
+              - pattern: shasum ... -c ...
+              - pattern: shasum ... --check ...
+          - pattern-not: shasum ... -a $ALG ...
+          - pattern-not: shasum ... --algorithm $ALG ...
+      - patterns:
+          - pattern: openssl dgst ... $ALG ...
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^-(md5|md4|sha1)$
+      - pattern: openssl md5 ...
+      - pattern: openssl sha1 ...
+
+  - id: relacel.bash.weak-hash.weak-password-hash
+    languages: [bash]
+    severity: WARNING
+    message: The password is hashed with MD5-crypt, DES crypt, SHA-1 or stored in plain text, which can be cracked quickly. Use bcrypt (htpasswd -B) or SHA-512 crypt (openssl passwd -6).
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-916", "CWE-328"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: openssl passwd $ALG ...
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^-(1|apr1|crypt|aixmd5)$
+      - patterns:
+          - pattern: htpasswd $FLAGS ...
+          - metavariable-regex:
+              metavariable: $FLAGS
+              regex: ^-(?![a-zA-Z]*[B25])[a-zA-Z]+$
+          - pattern-not: htpasswd ... -B ...
+          - pattern-not: htpasswd ... -5 ...
+          - pattern-not: htpasswd ... -2 ...
+
+  - id: relacel.bash.weak-crypto.openssl-weak-cipher
+    languages: [bash]
+    severity: WARNING
+    message: openssl is told to use DES, 3DES, RC4, RC2, Blowfish or ECB mode, which are broken or leak patterns. Use -aes-256-gcm or -chacha20 (with -pbkdf2), and AES for private keys.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: openssl $SUB ... $CIPHER ...
+          - metavariable-regex:
+              metavariable: $CIPHER
+              regex: ^-(des|des3|des-\S+|desx|rc4|rc4-\S+|rc2|rc2-\S+|bf|bf-\S+|blowfish|cast|cast5-\S+|aes-\d+-ecb|camellia-\d+-ecb|seed|seed-\S+)$
+      - patterns:
+          - pattern: openssl $SUB ...
+          - metavariable-regex:
+              metavariable: $SUB
+              regex: ^(des|des3|des-ede3|des-ede3-cbc|des-cbc|rc4|rc2|bf|bf-cbc|aes-128-ecb|aes-256-ecb)$
+
+  - id: relacel.bash.weak-crypto.openssl-enc-no-kdf
+    languages: [bash]
+    severity: WARNING
+    message: openssl enc derives the key from a password with a single MD5 round unless -pbkdf2 is given, so the password is easy to brute-force. Add -pbkdf2 -iter 600000 (on both encrypt and decrypt).
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-916", "CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: openssl enc ... -k ...
+          - pattern: openssl enc ... -pass ...
+          - pattern: openssl enc ... -kfile ...
+      - pattern-not: openssl enc ... -pbkdf2 ...
+      - pattern-not: openssl enc ... -iter ...
+
+  - id: relacel.bash.weak-crypto.short-key
+    languages: [bash]
+    severity: WARNING
+    message: A key is generated with a broken algorithm or too few bits (DSA, RSA under 2048). Use ssh-keygen -t ed25519, or RSA with at least 3072 bits.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-326"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: openssl genrsa ... $BITS
+          - metavariable-regex:
+              metavariable: $BITS
+              regex: ^(512|768|1024)$
+      - patterns:
+          - pattern: openssl req ... -newkey $SPEC ...
+          - metavariable-regex:
+              metavariable: $SPEC
+              regex: ^rsa:(512|768|1024)$
+      - pattern: ssh-keygen ... -t dsa ...
+      - patterns:
+          - pattern: ssh-keygen ... -b $BITS ...
+          - metavariable-regex:
+              metavariable: $BITS
+              regex: ^(512|768|1024)$
+
+  - id: relacel.bash.sql-injection.interpolated-sql
+    languages: [bash]
+    severity: ERROR
+    message: A SQL statement passed to a database client is built from shell variables, so quotes in a value change the statement. Pass values as client variables (psql -v name=value with :'name', or a prepared statement), or validate them strictly first.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: mysql ... -e $SQL ...
+          - pattern: mariadb ... -e $SQL ...
+          - pattern: psql ... -c $SQL ...
+          - pattern: sqlite3 ... $SQL
+          - pattern: clickhouse-client ... --query $SQL ...
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?is)^"\s*(select|insert|update|delete|replace|create|drop|alter|grant|truncate|with)\b.*\$.*"$
+
+  - id: relacel.bash.ldap-injection.interpolated-filter
+    languages: [bash]
+    severity: ERROR
+    message: An LDAP filter or DN passed to an ldap tool is built from shell variables, so * ( ) or , in a value changes what is matched. Escape the value per RFC 4515 (filters) or RFC 4514 (DNs), or validate it against a strict pattern first.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: ldapsearch ... $ARG ...
+          - pattern: ldapdelete ... $ARG ...
+          - pattern: ldapmodify ... $ARG ...
+          - pattern: ldappasswd ... $ARG ...
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: ^"(.*\(\s*[A-Za-z][\w-]*\s*=[^)]*\$.*|(uid|cn|mail)=\$.*)"$
+
+  - id: relacel.bash.xpath-injection.interpolated-xpath
+    languages: [bash]
+    severity: ERROR
+    message: An XPath expression passed to xmllint or xmlstarlet is built from shell variables, so quotes in a value change what is selected. Validate the value against a strict pattern, or pass it with xmlstarlet --var.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: xmllint ... --xpath $EXPR ...
+          - pattern: xmlstarlet sel ... -v $EXPR ...
+          - pattern: xmlstarlet sel ... -m $EXPR ...
+      - metavariable-regex:
+          metavariable: $EXPR
+          regex: ^".*\$.*"$
+
+  - id: relacel.bash.xxe.xmllint-noent
+    languages: [bash]
+    severity: WARNING
+    message: xmllint --noent substitutes entities, including external ones that read local files. Drop --noent and add --nonet when parsing documents from outside.
+    metadata: {relacel-class: xxe, relacel-severity: medium, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: xmllint ... --noent ...
+      - pattern: xmlstarlet ... --net ...
+
+  - id: relacel.bash.path-traversal.input-in-path
+    languages: [bash]
+    severity: ERROR
+    message: A file path joins a fixed folder with a script argument or request value, so ../ in it reaches files outside that folder. Take basename of the value, or resolve it with realpath and check it still starts with the folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: $CMD ... $ARG ...
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^(rm|cat|cp|mv|ln|tar|unzip|chmod|chown|touch|mkdir|rmdir|tee|head|tail|less|install|truncate|shred|source|\.)$
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: .*/\$\{?([1-9]|@|\*|QUERY_STRING|PATH_INFO|REPLY)\}?.*
+
+  - id: relacel.bash.path-traversal.rm-unguarded-variable
+    languages: [bash]
+    severity: ERROR
+    message: rm -r deletes a path built from a variable that may be empty, which turns "$DIR/"* into /*. Write ${DIR:?} so the script stops when the variable is unset or empty.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-73"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: rm $OPT ... $ARG ...
+      - metavariable-regex:
+          metavariable: $OPT
+          regex: ^(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)$
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: ^"?\$(\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)"?/("?\*"?)?$
+
+  - id: relacel.bash.insecure-temp-file.predictable-temp-file
+    languages: [bash]
+    severity: WARNING
+    message: A file in /tmp has a fixed or guessable name, so another local user can create it first or plant a symlink there. Create it with mktemp (or mktemp -d) and clean it up with a trap.
+    metadata: {relacel-class: insecure-temp-file, relacel-severity: medium, cwe: ["CWE-377", "CWE-59"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern-regex: (>>?|\btee\s+(-a\s+)?)\s*["']?/tmp/[\w.${}-]+["']?
+      - pattern-regex: (?m)^\s*(export\s+)?[A-Za-z_]\w*=["']?/tmp/[\w.${}-]+["']?\s*$
+
+  - id: relacel.bash.insecure-permissions.world-writable
+    languages: [bash]
+    severity: WARNING
+    message: Files or folders are made writable by every user on the machine (chmod 777/666, o+w, or umask 000), so any local account can change them. Grant write access only to the owner or a specific group.
+    metadata: {relacel-class: insecure-permissions, relacel-severity: medium, cwe: ["CWE-732"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: chmod ... $MODE ...
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^(0?[0-7]?[0-7][0-7][2367]|[ugo]*[oa][ugoa]*[+=][rwxXst]*w[rwxXst]*)$
+      - patterns:
+          - pattern: umask $MASK
+          - metavariable-regex:
+              metavariable: $MASK
+              regex: ^0*[0-7]?[0145]$

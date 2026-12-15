@@ -1,0 +1,169 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Reporting service stack
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  # ruleid: relacel.cloudformation.hardcoded-credentials.parameter-default-secret
+  AdminApiToken:
+    Type: String
+    NoEcho: true
+    Default: tok_live_8f3b2a91c7d4
+
+Resources:
+  AssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # ruleid: relacel.cloudformation.iac-public-access.s3-public-acl
+      AccessControl: PublicRead
+      PublicAccessBlockConfiguration:
+        # ruleid: relacel.cloudformation.iac-public-access.s3-block-public-off
+        BlockPublicAcls: false
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        # ruleid: relacel.cloudformation.iac-versioning-disabled.s3-versioning-suspended
+        Status: Suspended
+
+  AssetsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AssetsBucket
+      PolicyDocument:
+        Statement:
+          # ruleid: relacel.cloudformation.iac-public-access.resource-policy-public
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${AssetsBucket.Arn}/*"
+
+  Database:
+    # ruleid: relacel.cloudformation.iac-encryption-disabled.rds-unencrypted
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: postgres
+      DBInstanceClass: db.t3.medium
+      AllocatedStorage: "50"
+      MasterUsername: app
+      # ruleid: relacel.cloudformation.hardcoded-credentials.literal-secret-property
+      MasterUserPassword: Pr0duction-Passw0rd
+      # ruleid: relacel.cloudformation.iac-public-access.database-public
+      PubliclyAccessible: true
+
+  DataVolume:
+    # ruleid: relacel.cloudformation.iac-encryption-disabled.ebs-unencrypted
+    Type: AWS::EC2::Volume
+    Properties:
+      AvailabilityZone: us-east-1a
+      Size: 100
+
+  SharedFiles:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      # ruleid: relacel.cloudformation.iac-encryption-disabled.storage-encryption-off
+      Encrypted: false
+
+  BastionSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Bastion access
+      VpcId: vpc-0abc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          # ruleid: relacel.cloudformation.iac-open-ingress.security-group-world
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      # ruleid: relacel.cloudformation.iac-insecure-transport.lb-http-listener
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      # ruleid: relacel.cloudformation.iac-insecure-transport.weak-tls-policy
+      SslPolicy: ELBSecurityPolicy-2016-08
+      Certificates:
+        - CertificateArn: arn:aws:acm:us-east-1:111122223333:certificate/abc
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Subnets: [subnet-1, subnet-2]
+      LoadBalancerAttributes:
+        # ruleid: relacel.cloudformation.iac-logging-disabled.logging-turned-off
+        - Key: access_logs.s3.enabled
+          Value: "false"
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultCacheBehavior:
+          TargetOriginId: assets
+          # ruleid: relacel.cloudformation.iac-insecure-transport.https-not-enforced
+          ViewerProtocolPolicy: allow-all
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+  Trail:
+    Type: AWS::CloudTrail::Trail
+    Properties:
+      S3BucketName: acme-trail
+      # ruleid: relacel.cloudformation.iac-logging-disabled.logging-turned-off
+      IsLogging: false
+
+  Cluster:
+    # ruleid: relacel.cloudformation.iac-logging-disabled.eks-control-plane-logs
+    Type: AWS::EKS::Cluster
+    Properties:
+      RoleArn: arn:aws:iam::111122223333:role/eks
+      ResourcesVpcConfig:
+        SubnetIds: [subnet-1, subnet-2]
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: app
+      # ruleid: relacel.cloudformation.iac-host-namespace.ecs-host-mode
+      NetworkMode: host
+      ContainerDefinitions:
+        - Name: app
+          # ruleid: relacel.cloudformation.iac-unpinned-image.container-image
+          Image: acme/app:latest
+          # ruleid: relacel.cloudformation.iac-privileged.ecs-privileged
+          Privileged: true
+          # ruleid: relacel.cloudformation.iac-root-user.ecs-root-user
+          User: root
+          Memory: 512
+
+  AdminPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # ruleid: relacel.cloudformation.iac-iam-wildcard.admin-statement
+          - Effect: Allow
+            Action: "*"
+            Resource: "*"

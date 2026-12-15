@@ -1,0 +1,298 @@
+# Relacel rule pack: Python. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.python.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.python.sql-injection.formatted-query
+    languages: [python]
+    severity: ERROR
+    message: A SQL query is built from a formatted or concatenated string. Pass the values as query parameters instead.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $CUR.execute(f"...", ...)
+      - pattern: $CUR.execute("..." % $X, ...)
+      - pattern: $CUR.execute("..." + $X, ...)
+      - pattern: $CUR.execute("...".format(...), ...)
+      - pattern: $CUR.executemany(f"...", ...)
+      - pattern: $DB.raw(f"...", ...)
+      - pattern: sqlalchemy.text(f"...")
+      - pattern: text(f"...")
+
+  - id: relacel.python.command-injection.shell-true
+    languages: [python]
+    severity: ERROR
+    message: A shell command is run with shell=True on a string that is not constant. Pass a list of arguments without a shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$FN($CMD, ..., shell=True, ...)
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-not: '"..."'
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)$
+
+  - id: relacel.python.command-injection.os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system or os.popen runs a command built at run time through the shell. Use subprocess with a list of arguments.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+
+  - id: relacel.python.ldap-injection.formatted-filter
+    languages: [python]
+    severity: ERROR
+    message: An LDAP filter is built from a formatted string. Escape the values with ldap.filter.escape_filter_chars (or the library's escaping) first.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $CONN.search_s($BASE, $SCOPE, f"...", ...)
+      - pattern: $CONN.search_s($BASE, $SCOPE, "..." % $X, ...)
+      - pattern: $CONN.search_s($BASE, $SCOPE, "..." + $X, ...)
+      - pattern: $CONN.search($BASE, f"...", ...)
+      - pattern: $CONN.search($BASE, "..." % $X, ...)
+      - pattern: $CONN.search($BASE, "..." + $X, ...)
+
+  - id: relacel.python.xpath-injection.formatted-expression
+    languages: [python]
+    severity: ERROR
+    message: An XPath expression is built from a formatted string. Use XPath variables (tree.xpath("//u[@n=$name]", name=value)).
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $T.xpath(f"...", ...)
+      - pattern: $T.xpath("..." % $X, ...)
+      - pattern: $T.xpath("..." + $X, ...)
+      - pattern: $T.find(f"...")
+      - pattern: $T.findall(f"...")
+
+  - id: relacel.python.xss.mark-safe-unescaped
+    languages: [python]
+    severity: WARNING
+    message: Text built at run time is marked safe, so it is written into the page without escaping. Escape it, or build it with format_html.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: mark_safe($X)
+          - pattern: django.utils.safestring.mark_safe($X)
+          - pattern: markupsafe.Markup($X)
+          - pattern: Markup($X)
+      - pattern-not: mark_safe("...")
+      - pattern-not: Markup("...")
+      - pattern-not: markupsafe.Markup("...")
+
+  - id: relacel.python.xss.render-template-string
+    languages: [python]
+    severity: ERROR
+    message: A template is rendered from a string built at run time, which lets input reach the template (XSS and template injection). Render a template file and pass the values as context.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79", "CWE-1336"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: flask.render_template_string($T, ...)
+      - pattern-not: flask.render_template_string("...", ...)
+
+  - id: relacel.python.path-traversal.open-request-path
+    languages: [python]
+    severity: ERROR
+    message: A file is opened at a path taken from the request. Resolve it under a fixed folder and check it stays there, or use send_from_directory.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.args.get(...)
+          - pattern: flask.request.form.get(...)
+          - pattern: flask.request.args[...]
+          - pattern: flask.request.values.get(...)
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.query_params.get(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: open(...)
+          - pattern: flask.send_file(...)
+          - pattern: os.remove(...)
+          - pattern: shutil.rmtree(...)
+          - pattern: pathlib.Path(...)
+    pattern-sanitizers:
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: os.path.basename(...)
+
+  - id: relacel.python.ssrf.request-url
+    languages: [python]
+    severity: ERROR
+    message: An outbound request goes to an address taken from the request. Check the host against an allowlist first.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.args.get(...)
+          - pattern: flask.request.form.get(...)
+          - pattern: flask.request.json.get(...)
+          - pattern: flask.request.args[...]
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.query_params.get(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: requests.$M(...)
+          - pattern: urllib.request.urlopen(...)
+          - pattern: httpx.$M(...)
+          - pattern: urllib3.request(...)
+
+  - id: relacel.python.deserialization.pickle-load
+    languages: [python]
+    severity: ERROR
+    message: pickle, marshal, shelve and dill run code while they load. Never load them from data a user can change; use JSON.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: cPickle.loads(...)
+      - pattern: marshal.loads(...)
+      - pattern: dill.loads(...)
+      - pattern: shelve.open(...)
+      - pattern: jsonpickle.decode(...)
+
+  - id: relacel.python.deserialization.yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without SafeLoader can build arbitrary Python objects. Use yaml.safe_load.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load($X)
+          - pattern: yaml.load($X, Loader=yaml.Loader)
+          - pattern: yaml.load($X, Loader=yaml.UnsafeLoader)
+          - pattern: yaml.load($X, Loader=yaml.FullLoader)
+          - pattern: yaml.unsafe_load(...)
+
+  - id: relacel.python.weak-crypto.broken-cipher
+    languages: [python]
+    severity: WARNING
+    message: DES, 3DES, RC4, Blowfish and ECB mode are broken or weak. Use AES-GCM or ChaCha20-Poly1305.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: Crypto.Cipher.DES.new(...)
+      - pattern: Crypto.Cipher.DES3.new(...)
+      - pattern: Crypto.Cipher.ARC4.new(...)
+      - pattern: Crypto.Cipher.Blowfish.new(...)
+      - pattern: Crypto.Cipher.AES.new($K, Crypto.Cipher.AES.MODE_ECB, ...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.TripleDES(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.ARC4(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+
+  - id: relacel.python.weak-hash.md5-sha1
+    languages: [python]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords. Pass usedforsecurity=False where it is not for security.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+          - pattern: hashlib.new("md5", ...)
+          - pattern: hashlib.new("sha1", ...)
+      - pattern-not: hashlib.md5(..., usedforsecurity=False, ...)
+      - pattern-not: hashlib.sha1(..., usedforsecurity=False, ...)
+
+  - id: relacel.python.hardcoded-credentials.assigned-secret
+    languages: [python]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = "$VALUE"
+          - pattern: $OBJ.$NAME = "$VALUE"
+          - pattern: '{..., "$NAME": "$VALUE", ...}'
+          - pattern: $F(..., $NAME="$VALUE", ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(.*_)?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|client_?secret)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(|changeme|change-me|example|placeholder|xxx+|\*+|<.*>|\$\{.*\}|%\(.*\)s)$).{6,}$
+
+  - id: relacel.python.insecure-randomness.random-for-secret
+    languages: [python]
+    severity: WARNING
+    message: The random module is predictable. Use the secrets module for tokens, passwords and keys.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = random.$FN(...)
+          - pattern: $NAME = "".join(random.$FN(...) for $I in $R)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|key|session).*
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(random|randint|randrange|choice|choices|getrandbits|sample|uniform)$
+
+  - id: relacel.python.open-redirect.redirect-to-request
+    languages: [python]
+    severity: WARNING
+    message: The response redirects to an address taken from the request. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.args.get(...)
+          - pattern: flask.request.args[...]
+          - pattern: flask.request.form.get(...)
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: flask.redirect(...)
+          - pattern: django.shortcuts.redirect(...)
+          - pattern: HttpResponseRedirect(...)
+          - pattern: django.http.HttpResponseRedirect(...)
+    pattern-sanitizers:
+      - pattern: url_has_allowed_host_and_scheme(...)
+
+  - id: relacel.python.xxe.unsafe-xml-parser
+    languages: [python]
+    severity: ERROR
+    message: The standard XML parsers and lxml with resolve_entities on read external entities. Use defusedxml, or lxml with resolve_entities=False and no_network=True.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: xml.etree.ElementTree.fromstring(...)
+      - pattern: xml.etree.ElementTree.parse(...)
+      - pattern: xml.dom.minidom.parseString(...)
+      - pattern: xml.dom.minidom.parse(...)
+      - pattern: xml.sax.parseString(...)
+      - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
+      - pattern: lxml.etree.XMLParser(..., no_network=False, ...)
+
+  - id: relacel.python.code-injection.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval and exec run text as code. Parse the data (json.loads, ast.literal_eval) instead.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+          - pattern: compile($X, ..., "exec")
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+
+  - id: relacel.python.tls-verification-disabled.verify-false
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Leave verify on (pass a CA bundle if needed).
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: httpx.$M(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+
+  - id: relacel.python.debug-enabled.flask-debug
+    languages: [python]
+    severity: WARNING
+    message: The app runs with debug on, which exposes an interactive console. Turn it off outside development.
+    metadata: {relacel-class: debug-enabled, relacel-severity: medium, cwe: ["CWE-489"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern: $APP.run(..., debug=True, ...)

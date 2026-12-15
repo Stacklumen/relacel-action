@@ -1,0 +1,16 @@
+{
+  "pack": "cloudformation",
+  "kind": "iac",
+  "languages": ["yaml"],
+  "classes": {
+    "hardcoded-credentials": ["relacel.cloudformation.hardcoded-credentials.literal-secret-property", "relacel.cloudformation.hardcoded-credentials.parameter-default-secret"],
+    "iac-public-access": ["relacel.cloudformation.iac-public-access.s3-public-acl", "relacel.cloudformation.iac-public-access.s3-block-public-off", "relacel.cloudformation.iac-public-access.database-public", "relacel.cloudformation.iac-public-access.resource-policy-public"],
+    "iac-open-ingress": ["relacel.cloudformation.iac-open-ingress.security-group-world"],
+    "iac-encryption-disabled": ["relacel.cloudformation.iac-encryption-disabled.rds-unencrypted", "relacel.cloudformation.iac-encryption-disabled.ebs-unencrypted", "relacel.cloudformation.iac-encryption-disabled.storage-encryption-off"],
+    "iac-privileged": ["relacel.cloudformation.iac-privileged.ecs-privileged"],
+    "iac-root-user": ["relacel.cloudformation.iac-root-user.ecs-root-user"],
+    "iac-insecure-transport": ["relacel.cloudformation.iac-insecure-transport.lb-http-listener", "relacel.cloudformation.iac-insecure-transport.https-not-enforced", "relacel.cloudformation.iac-insecure-transport.weak-tls-policy"],
+    "iac-logging-disabled": ["relacel.cloudformation.iac-logging-disabled.logging-turned-off", "relacel.cloudformation.iac-logging-disabled.eks-control-plane-logs"],
+    "iac-unpinned-image": ["relacel.cloudformation.iac-unpinned-image.container-image"]
+  }
+}

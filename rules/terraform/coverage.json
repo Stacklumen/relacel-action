@@ -1,0 +1,16 @@
+{
+  "pack": "terraform",
+  "kind": "iac",
+  "languages": ["hcl"],
+  "classes": {
+    "hardcoded-credentials": ["relacel.terraform.hardcoded-credentials.literal-secret", "relacel.terraform.hardcoded-credentials.secret-variable-default"],
+    "iac-public-access": ["relacel.terraform.iac-public-access.s3-public-acl", "relacel.terraform.iac-public-access.s3-block-public-off", "relacel.terraform.iac-public-access.database-public", "relacel.terraform.iac-public-access.gcp-public-member", "relacel.terraform.iac-public-access.azure-storage-public"],
+    "iac-open-ingress": ["relacel.terraform.iac-open-ingress.aws-security-group-world", "relacel.terraform.iac-open-ingress.gcp-world-open", "relacel.terraform.iac-open-ingress.azure-nsg-world"],
+    "iac-encryption-disabled": ["relacel.terraform.iac-encryption-disabled.ebs-unencrypted", "relacel.terraform.iac-encryption-disabled.rds-unencrypted", "relacel.terraform.iac-encryption-disabled.storage-encryption-off"],
+    "iac-privileged": ["relacel.terraform.iac-privileged.container-privileged"],
+    "iac-root-user": ["relacel.terraform.iac-root-user.container-root"],
+    "iac-insecure-transport": ["relacel.terraform.iac-insecure-transport.http-listener", "relacel.terraform.iac-insecure-transport.https-not-enforced", "relacel.terraform.iac-insecure-transport.weak-tls-policy"],
+    "iac-logging-disabled": ["relacel.terraform.iac-logging-disabled.logging-turned-off", "relacel.terraform.iac-logging-disabled.eks-control-plane-logs"],
+    "iac-unpinned-image": ["relacel.terraform.iac-unpinned-image.container-image"]
+  }
+}

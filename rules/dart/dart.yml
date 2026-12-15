@@ -1,0 +1,396 @@
+# Relacel rule pack: Dart (Flutter, shelf and dart:io servers). Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.dart.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.dart.sql-injection.interpolated-query
+    languages: [dart]
+    severity: ERROR
+    message: A SQL statement is built by interpolating or concatenating a value. Use ? placeholders with the arguments list (rawQuery(sql, [value]), where plus whereArgs) or the driver's named parameters.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $DB.$FN($SQL, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(rawQuery|rawInsert|rawUpdate|rawDelete|execute|query|mappedResultsQuery|customSelect|customStatement|customUpdate|customInsert)$
+          - metavariable-pattern:
+              metavariable: $SQL
+              pattern-either:
+                - pattern: '"...$X..."'
+                - pattern: '"...${...}..."'
+                - pattern: '"..." + $X'
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: (?is)^r?('''|"""|'|")\s*(select|insert|update|delete|with|replace|create|drop|alter|pragma|merge)\b.*
+      - pattern: '$DB.query($TABLE, ..., where: "...$X...", ...)'
+      - pattern: '$DB.query($TABLE, ..., where: "...${...}...", ...)'
+      - pattern: '$DB.update($TABLE, $VALUES, ..., where: "...$X...", ...)'
+      - pattern: '$DB.update($TABLE, $VALUES, ..., where: "...${...}...", ...)'
+      - pattern: '$DB.delete($TABLE, ..., where: "...$X...", ...)'
+      - pattern: '$DB.delete($TABLE, ..., where: "...${...}...", ...)'
+
+  - id: relacel.dart.command-injection.shell-c
+    languages: [dart]
+    severity: ERROR
+    message: A shell is started with -c (or cmd /c) and a command built at run time, so input can add commands. Run the program directly with its arguments as a list, without a shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: Process.$FN($SHELL, [..., $FLAG, $CMD, ...], ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(run|runSync|start)$
+      - metavariable-regex:
+          metavariable: $SHELL
+          regex: ^['"](/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|pwsh)['"]$
+      - metavariable-regex:
+          metavariable: $FLAG
+          regex: ^['"](-c|/c|/C|-Command)['"]$
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.dart.command-injection.run-in-shell
+    languages: [dart]
+    severity: ERROR
+    message: A process runs with runInShell true and a command or argument built at run time, so shell characters in it are interpreted. Drop runInShell and pass the arguments as a list.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: 'Process.$FN($CMD, $ARGS, ..., runInShell: true, ...)'
+          - metavariable-pattern:
+              metavariable: $CMD
+              patterns:
+                - pattern-not: '"..."'
+      - patterns:
+          - pattern: 'Process.$FN($CMD, [..., $ARG, ...], ..., runInShell: true, ...)'
+          - metavariable-pattern:
+              metavariable: $ARG
+              patterns:
+                - pattern-not: '"..."'
+
+  - id: relacel.dart.ldap-injection.interpolated-dn-or-filter
+    languages: [dart]
+    severity: ERROR
+    message: An LDAP distinguished name or search filter is built by interpolating a value, so characters such as * ( ) , = in it can change what is matched or bound. Escape the value (RFC 4515 for filters, RFC 4514 for DNs) or use the client's structured Filter helpers.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: '"...$X..."'
+          - pattern: '"...${...}..."'
+      - pattern-regex: (?i)\b(uid|cn|mail|samaccountname|userprincipalname|memberof)=\$\{?[\w.]+\}?(\s*,\s*(ou|dc|o|cn)=|\))
+      - pattern-not-inside: print(...)
+      - pattern-not-inside: debugPrint(...)
+      - pattern-not-inside: $LOGGER.$LEVEL(...)
+
+  - id: relacel.dart.xpath-injection.interpolated-xpath
+    languages: [dart]
+    severity: ERROR
+    message: An XPath expression is built by interpolating a value, so quotes in it can change what the query selects. Select with a fixed expression and compare the value in Dart.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $NODE.xpath("...$X...", ...)
+      - pattern: $NODE.xpath("...${...}...", ...)
+      - pattern: $NODE.xpath("..." + $X, ...)
+      - pattern: $NODE.xpathEvaluate("...$X...", ...)
+      - pattern: $NODE.xpathEvaluate("...${...}...", ...)
+
+  - id: relacel.dart.xss.trusted-tree-sanitizer
+    languages: [dart]
+    severity: ERROR
+    message: HTML built at run time is inserted with NodeTreeSanitizer.trusted, which turns off dart:html's sanitizing. Leave the default sanitizer on, or set the text with text instead.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: '$E.$FN($HTML, ..., treeSanitizer: $SANITIZER, ...)'
+      - metavariable-regex:
+          metavariable: $SANITIZER
+          regex: ^(\w+\.)?NodeTreeSanitizer\.trusted$
+      - pattern-not: '$E.$FN("...", ...)'
+
+  - id: relacel.dart.xss.raw-inner-html
+    languages: [dart]
+    severity: ERROR
+    message: HTML built at run time is written with innerHTML, outerHTML or insertAdjacentHTML from package:web, which do no sanitizing. Set textContent, build nodes, or sanitize the HTML first.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $E.innerHTML = $HTML
+          - pattern: $E.outerHTML = $HTML
+          - pattern: $E.insertAdjacentHTML($POS, $HTML)
+      - metavariable-regex:
+          metavariable: $HTML
+          regex: ^(?!r?('''|"""|'|")[^$]*\1(\.toJS)?$)
+      - pattern-not: $E.innerHTML = <... $PURIFIER.sanitize(...) ...>
+
+  - id: relacel.dart.xss.webview-html-string
+    languages: [dart]
+    severity: WARNING
+    message: A WebView loads HTML built by interpolating a value, so markup or script in it runs in the page. Escape the value (HtmlEscape from dart:convert) before putting it into the HTML.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $C.loadHtmlString("...$X...", ...)
+      - pattern: $C.loadHtmlString("...${...}...", ...)
+      - pattern: $C.loadHtmlString("..." + $X, ...)
+      - pattern: '$C.loadData(..., data: "...$X...", ...)'
+      - pattern: '$C.loadData(..., data: "...${...}...", ...)'
+
+  - id: relacel.dart.xss.html-response
+    languages: [dart]
+    severity: ERROR
+    message: A text/html response is built by interpolating a value, so it is sent without escaping. Escape the value with HtmlEscape from dart:convert, or render it with a template engine that escapes.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: 'Response.ok($BODY, ..., headers: {..., $H: $CT, ...}, ...)'
+          - pattern: 'Response($STATUS, ..., body: $BODY, ..., headers: {..., $H: $CT, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $CT
+          regex: (?i)^['"]text/html.*
+      - metavariable-pattern:
+          metavariable: $BODY
+          pattern-either:
+            - pattern: '"...$X..."'
+            - pattern: '"...${...}..."'
+            - pattern: '"..." + $X'
+
+  - id: relacel.dart.path-traversal.request-path
+    languages: [dart]
+    severity: ERROR
+    message: A file or folder is opened at a path taken from the request, so ../ can reach other files. Take p.basename of the value, or check p.isWithin(root, p.normalize(path)), before using it.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.url.queryParameters
+          - pattern: $REQ.url.queryParametersAll
+          - pattern: $REQ.requestedUri.queryParameters
+          - pattern: $REQ.uri.queryParameters
+          - pattern: $REQ.url.pathSegments
+          - pattern: $REQ.params[$KEY]
+          - pattern: $REQ.readAsString()
+    pattern-sinks:
+      - pattern-either:
+          - pattern: File(...)
+          - pattern: File.fromUri(...)
+          - pattern: Directory(...)
+          - pattern: Link(...)
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $P.basename(...)
+          - pattern: basename(...)
+
+  - id: relacel.dart.ssrf.request-url
+    languages: [dart]
+    severity: ERROR
+    message: An outbound HTTP request goes to an address taken from the request, which lets callers reach internal services. Check the host against an allowlist first, or keep the base URL fixed and take only a path or id from the request.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.url.queryParameters
+          - pattern: $REQ.url.queryParametersAll
+          - pattern: $REQ.requestedUri.queryParameters
+          - pattern: $REQ.uri.queryParameters
+          - pattern: $REQ.params[$KEY]
+          - pattern: $REQ.readAsString()
+    pattern-sinks:
+      - pattern-either:
+          - patterns:
+              - pattern: http.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(get|post|put|patch|delete|head|read|readBytes)$
+          - patterns:
+              - pattern: $CLIENT.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(getUrl|postUrl|putUrl|patchUrl|deleteUrl|headUrl|openUrl)$
+          - patterns:
+              - pattern: $DIO.$FN(...)
+              - metavariable-regex:
+                  metavariable: $DIO
+                  regex: (?i)^(_?dio|Dio\(\))$
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(get|post|put|patch|delete|head|request|download)$
+          - pattern: http.Request($METHOD, $URL)
+
+  - id: relacel.dart.weak-crypto.broken-cipher
+    languages: [dart]
+    severity: WARNING
+    message: ECB mode, DES, 3DES and RC4 are broken or leak patterns in the data. Use AES-GCM (AESMode.gcm, GCMBlockCipher) with a random nonce.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: AESMode.ecb
+      - pattern: ECBBlockCipher(...)
+      - pattern: DESedeEngine()
+      - pattern: RC4Engine()
+      - patterns:
+          - pattern-either:
+              - pattern: BlockCipher($NAME)
+              - pattern: PaddedBlockCipher($NAME)
+              - pattern: StreamCipher($NAME)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^['"]((des|desede|3des|rc2|rc4|blowfish)(/.*)?|.*/ecb(/.*)?)['"]$
+
+  - id: relacel.dart.weak-crypto.static-iv
+    languages: [dart]
+    severity: WARNING
+    message: The cipher uses an all-zero or fixed IV, so equal messages encrypt to equal output and GCM keys can be broken. Use a fresh random IV for every message (IV.fromSecureRandom(16)) and store it with the ciphertext.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-329", "CWE-1204"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: IV.fromLength(...)
+      - pattern: IV.allZerosOfLength(...)
+      - pattern: IV.fromUtf8("...")
+      - pattern: IV.fromBase64("...")
+      - pattern: IV.fromBase16("...")
+      - pattern: IV(Uint8List($N))
+
+  - id: relacel.dart.weak-hash.md5-sha1
+    languages: [dart]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security. Use sha256 or better, and a password hash (Argon2, PBKDF2 with many rounds) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $HASH.$FN(...)
+          - metavariable-regex:
+              metavariable: $HASH
+              regex: ^(md5|sha1)$
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(convert|bind|startChunkedConversion)$
+      - pattern: MD5Digest()
+      - pattern: SHA1Digest()
+      - patterns:
+          - pattern: Digest($NAME)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^['"](md2|md4|md5|sha-?1)['"]$
+
+  - id: relacel.dart.hardcoded-credentials.literal-secret
+    languages: [dart]
+    severity: ERROR
+    message: A password, secret or key is written into the code, where anyone with the app or the repository can read it. Load it at run time (from your server, --dart-define for build-time config that is not secret, or a secret store).
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = "$VALUE"
+          - pattern: '{..., "$NAME": "$VALUE", ...}'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^_?k?\w*(password|passwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|access_?token|client_?secret)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(changeme|change-me|example|placeholder|xxx+|\*+|<.*>|your[-_ ].*)$)(?![a-z_.\-]+$)[^\s$]{8,}$
+
+  - id: relacel.dart.insecure-randomness.random-for-secret
+    languages: [dart]
+    severity: WARNING
+    message: Random() is not cryptographically secure, so tokens made with it can be guessed. Use Random.secure() for tokens, passwords, nonces and keys.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = <... Random().$FN(...) ...>
+              - pattern: $NAME = <... Random($SEED).$FN(...) ...>
+              - patterns:
+                  - pattern-inside: |
+                      $RNG = Random();
+                      ...
+                  - pattern: $NAME = <... $RNG.$FN(...) ...>
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|session|apikey|api_key|csrf).*
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $RET $DEF(...) {
+                    ...
+                  }
+              - pattern-inside: |
+                  $RET $DEF(...) => $BODY;
+          - metavariable-regex:
+              metavariable: $DEF
+              regex: (?i).*(token|secret|password|nonce|salt|otp|sessionid|session_id|apikey|csrf).*
+          - pattern-either:
+              - pattern: Random()
+              - pattern: Random($SEED)
+
+  - id: relacel.dart.open-redirect.request-redirect
+    languages: [dart]
+    severity: WARNING
+    message: The response redirects to an address taken from the request, which can send users to another site. Redirect only to paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.url.queryParameters
+          - pattern: $REQ.requestedUri.queryParameters
+          - pattern: $REQ.uri.queryParameters
+          - pattern: $REQ.params[$KEY]
+    pattern-sinks:
+      - pattern-either:
+          - pattern: Response.found(...)
+          - pattern: Response.movedPermanently(...)
+          - pattern: Response.seeOther(...)
+          - pattern: $RESPONSE.redirect(...)
+
+  - id: relacel.dart.code-injection.webview-script
+    languages: [dart]
+    severity: ERROR
+    message: JavaScript run in a WebView is built by interpolating a value, so quotes in it can inject script. Pass data with jsonEncode (or a JavaScript channel) instead of splicing it into the source.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $C.$FN("...$X...")
+          - pattern: $C.$FN("...${...}...")
+          - pattern: $C.$FN("..." + $X)
+          - pattern: '$C.$FN(source: "...$X...")'
+          - pattern: '$C.$FN(source: "...${...}...")'
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(runJavaScript|runJavaScriptReturningResult|evaluateJavascript)$
+      - pattern-not: $C.$FN("...${jsonEncode(...)}...")
+      - pattern-not: '$C.$FN(source: "...${jsonEncode(...)}...")'
+
+  - id: relacel.dart.code-injection.dynamic-code
+    languages: [dart]
+    severity: ERROR
+    message: Code is evaluated or loaded from a value built at run time (JavaScript eval, or Isolate.spawnUri with a non-constant URI). Ship the code with the app and pass data to it instead.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-94", "CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $CTX.callMethod("eval", ...)
+      - pattern: $CTX.callMethod("eval".toJS, ...)
+      - patterns:
+          - pattern: Isolate.spawnUri($URI, ...)
+          - pattern-not: Isolate.spawnUri(Uri.parse("..."), ...)
+          - pattern-not: Isolate.spawnUri(Uri.file("..."), ...)
+
+  - id: relacel.dart.tls-verification-disabled.bad-certificate-callback
+    languages: [dart]
+    severity: ERROR
+    message: Certificate errors are accepted (badCertificateCallback returns true, or server trust is always PROCEED), so anyone on the network can read and change the traffic. Remove the override, or pin the expected certificate and compare it.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $C.badCertificateCallback = ($A, $B, $D) => true
+      - pattern: |
+          $C.badCertificateCallback = ($A, $B, $D) {
+            return true;
+          }
+      - pattern: ServerTrustAuthResponseAction.PROCEED
+
+  - id: relacel.dart.debug-enabled.webview-debugging
+    languages: [dart]
+    severity: WARNING
+    message: WebView debugging is switched on outside a debug-mode check, so anyone with the device can inspect and drive the page. Enable it only under kDebugMode.
+    metadata: {relacel-class: debug-enabled, relacel-severity: medium, cwe: ["CWE-489"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: AndroidWebViewController.enableDebugging(true)
+          - pattern: $C.setWebContentsDebuggingEnabled(true)
+          - pattern: 'InAppWebViewSettings(..., isInspectable: true, ...)'
+      - pattern-not-inside: |
+          if (kDebugMode) {
+            ...
+          }

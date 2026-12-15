@@ -1,0 +1,59 @@
+{
+  "pack": "bash",
+  "kind": "code",
+  "languages": [
+    "bash"
+  ],
+  "classes": {
+    "sql-injection": [
+      "relacel.bash.sql-injection.interpolated-sql"
+    ],
+    "command-injection": [
+      "relacel.bash.command-injection.shell-c-dynamic",
+      "relacel.bash.command-injection.input-as-command"
+    ],
+    "ldap-injection": [
+      "relacel.bash.ldap-injection.interpolated-filter"
+    ],
+    "xpath-injection": [
+      "relacel.bash.xpath-injection.interpolated-xpath"
+    ],
+    "xss": "n/a: shell scripts do not render HTML for a browser; the rare CGI script that echoes request data is better served by moving that endpoint to a web framework than by a shell rule.",
+    "path-traversal": [
+      "relacel.bash.path-traversal.input-in-path",
+      "relacel.bash.path-traversal.rm-unguarded-variable"
+    ],
+    "ssrf": "n/a: a script fetches URLs on behalf of whoever already runs it with the same rights; there is no server-side request boundary for a caller to cross.",
+    "deserialization": "n/a: the shell has no object serialization format; running data as code is covered by the eval and pipe-to-shell rules.",
+    "weak-crypto": [
+      "relacel.bash.weak-crypto.openssl-weak-cipher",
+      "relacel.bash.weak-crypto.openssl-enc-no-kdf",
+      "relacel.bash.weak-crypto.short-key"
+    ],
+    "weak-hash": [
+      "relacel.bash.weak-hash.md5-sha1-checksum",
+      "relacel.bash.weak-hash.weak-password-hash"
+    ],
+    "hardcoded-credentials": [
+      "relacel.bash.hardcoded-credentials.assigned-secret",
+      "relacel.bash.hardcoded-credentials.secret-on-command-line"
+    ],
+    "insecure-randomness": [
+      "relacel.bash.insecure-randomness.random-for-secret"
+    ],
+    "open-redirect": "n/a: shell scripts do not answer HTTP requests with redirects outside rare CGI use, so there is no redirect target for a visitor to control.",
+    "xxe": [
+      "relacel.bash.xxe.xmllint-noent"
+    ],
+    "code-injection": [
+      "relacel.bash.code-injection.eval-dynamic",
+      "relacel.bash.code-injection.pipe-to-shell"
+    ],
+    "insecure-temp-file": [
+      "relacel.bash.insecure-temp-file.predictable-temp-file"
+    ],
+    "insecure-permissions": [
+      "relacel.bash.insecure-permissions.world-writable"
+    ]
+  }
+}

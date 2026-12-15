@@ -1,0 +1,22 @@
+{
+  "pack": "dart",
+  "kind": "code",
+  "languages": ["dart"],
+  "classes": {
+    "sql-injection": ["relacel.dart.sql-injection.interpolated-query"],
+    "command-injection": ["relacel.dart.command-injection.shell-c", "relacel.dart.command-injection.run-in-shell"],
+    "ldap-injection": ["relacel.dart.ldap-injection.interpolated-dn-or-filter"],
+    "xpath-injection": ["relacel.dart.xpath-injection.interpolated-xpath"],
+    "xss": ["relacel.dart.xss.trusted-tree-sanitizer", "relacel.dart.xss.raw-inner-html", "relacel.dart.xss.webview-html-string", "relacel.dart.xss.html-response"],
+    "path-traversal": ["relacel.dart.path-traversal.request-path"],
+    "ssrf": ["relacel.dart.ssrf.request-url"],
+    "deserialization": "n/a: Dart has no native object deserializer that picks types or runs code from the data; dart:convert and the code-generated JSON serializers only build maps, lists, primitives and classes named in the code, and dart:mirrors is unavailable in Flutter and AOT builds.",
+    "weak-crypto": ["relacel.dart.weak-crypto.broken-cipher", "relacel.dart.weak-crypto.static-iv"],
+    "weak-hash": ["relacel.dart.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.dart.hardcoded-credentials.literal-secret"],
+    "insecure-randomness": ["relacel.dart.insecure-randomness.random-for-secret"],
+    "open-redirect": ["relacel.dart.open-redirect.request-redirect"],
+    "xxe": "n/a: package:xml, the XML parser Dart and Flutter code uses, never resolves external entities or expands DTD-declared ones (it only decodes the predefined XML and HTML named entities), so there is no XXE surface to detect.",
+    "code-injection": ["relacel.dart.code-injection.webview-script", "relacel.dart.code-injection.dynamic-code"]
+  }
+}

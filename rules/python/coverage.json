@@ -1,0 +1,22 @@
+{
+  "pack": "python",
+  "kind": "code",
+  "languages": ["python"],
+  "classes": {
+    "sql-injection": ["relacel.python.sql-injection.formatted-query"],
+    "command-injection": ["relacel.python.command-injection.shell-true", "relacel.python.command-injection.os-system"],
+    "ldap-injection": ["relacel.python.ldap-injection.formatted-filter"],
+    "xpath-injection": ["relacel.python.xpath-injection.formatted-expression"],
+    "xss": ["relacel.python.xss.mark-safe-unescaped", "relacel.python.xss.render-template-string"],
+    "path-traversal": ["relacel.python.path-traversal.open-request-path"],
+    "ssrf": ["relacel.python.ssrf.request-url"],
+    "deserialization": ["relacel.python.deserialization.pickle-load", "relacel.python.deserialization.yaml-unsafe-load"],
+    "weak-crypto": ["relacel.python.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.python.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.python.hardcoded-credentials.assigned-secret"],
+    "insecure-randomness": ["relacel.python.insecure-randomness.random-for-secret"],
+    "open-redirect": ["relacel.python.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.python.xxe.unsafe-xml-parser"],
+    "code-injection": ["relacel.python.code-injection.eval-exec"]
+  }
+}

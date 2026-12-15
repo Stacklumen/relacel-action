@@ -1,0 +1,1 @@
+{"_meta":{"hash":{"sha256":"0"},"pipfile-spec":6,"requires":{},"sources":[]},"default":{"pyyaml":{"version":"==5.3"}},"develop":{"jinja2":{"version":"==2.10"}}}

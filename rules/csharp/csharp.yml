@@ -1,0 +1,1271 @@
+# Relacel rule pack: C#. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.csharp.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.csharp.sql-injection.built-query
+    languages: [csharp]
+    severity: ERROR
+    message: A SQL query is built by concatenating or interpolating values into the string. Use parameters (@name with Parameters.AddWithValue, Dapper parameters, or EF Core FromSql/ExecuteSql with an interpolated FormattableString).
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '$"...{$X}..."'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: string.Format($FMT, ..., $X, ...)
+              - pattern: String.Format($FMT, ..., $X, ...)
+              - pattern: string.Concat(..., $X, ...)
+              - pattern: $SB.Append($X)
+              - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: int.Parse(...)
+                - pattern-not: long.Parse(...)
+                - pattern-not: $ENC.LdapFilterEncode(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: new $COMMAND($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $COMMAND
+                      regex: ^(SqlCommand|NpgsqlCommand|MySqlCommand|SqliteCommand|SQLiteCommand|OracleCommand|OleDbCommand|OdbcCommand|SqlDataAdapter|NpgsqlDataAdapter|MySqlDataAdapter|OleDbDataAdapter)$
+              - pattern: $CMD.CommandText = $SQL
+              - pattern: '$DB.Database.ExecuteSqlRaw($SQL, ...)'
+              - pattern: '$DB.Database.ExecuteSqlRawAsync($SQL, ...)'
+              - pattern: '$DB.Database.ExecuteSqlCommand($SQL, ...)'
+              - pattern: '$DB.Database.SqlQueryRaw<$T>($SQL, ...)'
+              - pattern: '$DB.Database.SqlQuery<$T>($SQL, ...)'
+              - pattern: $SET.FromSqlRaw($SQL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CONN.$METHOD($SQL, ...)
+                      - pattern: $CONN.$METHOD<$T>($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync)$
+                  - metavariable-regex:
+                      metavariable: $CONN
+                      regex: (?i)^.*(conn|connection|db|cnn|session)$
+          - metavariable-pattern:
+              metavariable: $SQL
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $SQL
+
+  - id: relacel.csharp.command-injection.shell-command
+    languages: [csharp]
+    severity: ERROR
+    message: A command line built from values that are not constant is run through a shell (cmd, PowerShell or sh), so the values can add their own commands. Start the program directly and pass each value through ProcessStartInfo.ArgumentList.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '$"...{$X}..."'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: string.Format($FMT, ..., $X, ...)
+              - pattern: String.Format($FMT, ..., $X, ...)
+              - pattern: string.Concat(..., $X, ...)
+              - pattern: $SB.Append($X)
+              - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: int.Parse(...)
+                - pattern-not: long.Parse(...)
+                - pattern-not: $ENC.LdapFilterEncode(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Process.Start("$SHELL", $ARGS)
+              - pattern: new ProcessStartInfo("$SHELL", $ARGS)
+              - pattern: 'new ProcessStartInfo { ..., FileName = "$SHELL", ..., Arguments = $ARGS, ... }'
+              - pattern: 'new ProcessStartInfo("$SHELL") { ..., Arguments = $ARGS, ... }'
+          - metavariable-regex:
+              metavariable: $SHELL
+              regex: (?i)^(cmd|cmd\.exe|powershell|powershell\.exe|pwsh|pwsh\.exe|/bin/sh|/bin/bash|sh|bash|/usr/bin/env)$
+          - focus-metavariable: $ARGS
+
+  - id: relacel.csharp.command-injection.request-program
+    languages: [csharp]
+    severity: ERROR
+    message: The program to start is taken from the request, so a caller can run any program on the server. Map the request to a fixed list of programs instead.
+    metadata: {relacel-class: command-injection, relacel-severity: critical, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Process.Start($FILE, ...)
+              - pattern: new ProcessStartInfo($FILE, ...)
+              - pattern: 'new ProcessStartInfo { ..., FileName = $FILE, ... }'
+              - pattern: $PSI.FileName = $FILE
+          - focus-metavariable: $FILE
+
+  - id: relacel.csharp.ldap-injection.built-filter
+    languages: [csharp]
+    severity: ERROR
+    message: An LDAP search filter is built from values that are not escaped, so they can change the filter. Escape each value for LDAP filters (escape *, (, ), \ and NUL) before building the filter.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '$"...{$X}..."'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: string.Format($FMT, ..., $X, ...)
+              - pattern: String.Format($FMT, ..., $X, ...)
+              - pattern: string.Concat(..., $X, ...)
+              - pattern: $SB.Append($X)
+              - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: int.Parse(...)
+                - pattern-not: long.Parse(...)
+                - pattern-not: $ENC.LdapFilterEncode(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $ENC.LdapFilterEncode(...)
+          - pattern: LdapFilterEncode(...)
+          - pattern: EscapeLdapFilter(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new DirectorySearcher($ENTRY, $FILTER, ...)
+              - pattern: new DirectorySearcher((string $FILTER))
+              - pattern: '(DirectorySearcher $SEARCHER).Filter = $FILTER'
+              - pattern: 'new DirectorySearcher($ENTRY) { ..., Filter = $FILTER, ... }'
+              - pattern: 'new DirectorySearcher { ..., Filter = $FILTER, ... }'
+              - pattern: new SearchRequest($DN, $FILTER, ...)
+          - metavariable-pattern:
+              metavariable: $FILTER
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $FILTER
+
+  - id: relacel.csharp.xpath-injection.built-expression
+    languages: [csharp]
+    severity: ERROR
+    message: An XPath expression is built from values that are not constant, so they can change the query. Keep the expression constant and pass values as XPath variables (XsltArgumentList or a custom XsltContext), or compare them in code.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '$"...{$X}..."'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: string.Format($FMT, ..., $X, ...)
+              - pattern: String.Format($FMT, ..., $X, ...)
+              - pattern: string.Concat(..., $X, ...)
+              - pattern: $SB.Append($X)
+              - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: int.Parse(...)
+                - pattern-not: long.Parse(...)
+                - pattern-not: $ENC.LdapFilterEncode(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DOC.SelectNodes($EXPR, ...)
+              - pattern: $DOC.SelectSingleNode($EXPR, ...)
+              - pattern: (XPathNavigator $NAV).Select($EXPR, ...)
+              - pattern: (XPathNavigator $NAV).SelectSingleNode($EXPR, ...)
+              - pattern: (XPathNavigator $NAV).Evaluate($EXPR, ...)
+              - pattern: (XPathNavigator $NAV).Compile($EXPR)
+              - pattern: XPathExpression.Compile($EXPR, ...)
+              - pattern: $NODE.XPathSelectElements($EXPR, ...)
+              - pattern: $NODE.XPathSelectElement($EXPR, ...)
+              - pattern: $NODE.XPathEvaluate($EXPR, ...)
+          - metavariable-pattern:
+              metavariable: $EXPR
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $EXPR
+
+  - id: relacel.csharp.xss.raw-html
+    languages: [csharp]
+    severity: WARNING
+    message: Text built at run time is marked as trusted HTML (Html.Raw, HtmlString or MarkupString), so it is written without encoding. Let Razor encode it, or sanitize it with an HTML sanitizer first.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: Html.Raw($X)
+          - pattern: new HtmlString($X)
+          - pattern: MvcHtmlString.Create($X)
+          - pattern: new MarkupString($X)
+          - pattern: (MarkupString)$X
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: $SANITIZER.Sanitize(...)
+
+  - id: relacel.csharp.xss.response-from-request
+    languages: [csharp]
+    severity: ERROR
+    message: Request data is written into an HTML response without encoding (reflected XSS). Encode it with HtmlEncoder.Default.Encode, render it through a Razor view, or return JSON.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: HtmlEncoder.Default.Encode(...)
+          - pattern: $ENCODER.Encode(...)
+          - pattern: HttpUtility.HtmlEncode(...)
+          - pattern: WebUtility.HtmlEncode(...)
+          - pattern: int.Parse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Content($BODY, "=~/^text\/html/", ...)
+              - pattern: Results.Content($BODY, "=~/^text\/html/", ...)
+              - pattern: 'new ContentResult { ..., Content = $BODY, ..., ContentType = "=~/^text\/html/", ... }'
+              - pattern: 'new ContentResult { ..., ContentType = "=~/^text\/html/", ..., Content = $BODY, ... }'
+              - pattern: Response.WriteAsync($BODY, ...)
+              - pattern: $CTX.Response.WriteAsync($BODY, ...)
+              - pattern: Response.Write($BODY)
+          - focus-metavariable: $BODY
+
+  - id: relacel.csharp.path-traversal.request-file-path
+    languages: [csharp]
+    severity: ERROR
+    message: A file path is built from request data, so "..\" can reach files outside the intended folder (and Path.Combine drops the base for an absolute path). Keep only Path.GetFileName of the value, or resolve the full path and check it still starts with the base folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern: Path.GetFileName(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: $P.StartsWith(...)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: File.$FN($PATH, ...)
+                      - pattern: System.IO.File.$FN($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(ReadAllText|ReadAllTextAsync|ReadAllBytes|ReadAllBytesAsync|ReadAllLines|ReadAllLinesAsync|ReadLines|OpenRead|OpenWrite|OpenText|Open|WriteAllText|WriteAllTextAsync|WriteAllBytes|WriteAllBytesAsync|WriteAllLines|AppendAllText|AppendText|Create|CreateText|Delete|Copy|Move|Replace)$
+              - patterns:
+                  - pattern: Directory.$FN($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(Delete|GetFiles|GetDirectories|EnumerateFiles|EnumerateDirectories|CreateDirectory|Move)$
+              - pattern: new FileStream($PATH, ...)
+              - pattern: new StreamReader((string $PATH), ...)
+              - pattern: new StreamWriter((string $PATH), ...)
+              - pattern: new FileInfo($PATH)
+              - pattern: PhysicalFile($PATH, ...)
+              - pattern: Results.File($PATH, ...)
+          - focus-metavariable: $PATH
+
+  - id: relacel.csharp.ssrf.request-url
+    languages: [csharp]
+    severity: ERROR
+    message: A server-side request goes to an address taken from the request, so it can reach internal services. Check the host against an allowlist first, or keep the host fixed and escape the path parts with Uri.EscapeDataString.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^https?://[^/]+/
+      - pattern: Uri.EscapeDataString(...)
+      - pattern: HttpUtility.UrlEncode(...)
+      - pattern: WebUtility.UrlEncode(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW.Contains($U.Host)
+              - pattern: $ALLOW.Contains(new Uri($U).Host)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $CLIENT.$METHOD($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|GetFromJsonAsync|PostAsync|PostAsJsonAsync|PutAsync|PutAsJsonAsync|PatchAsync|DeleteAsync|DownloadString|DownloadData|DownloadFile|OpenRead|UploadString|UploadData|DownloadStringTaskAsync|DownloadDataTaskAsync)$
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: (?i)^.*(client|http|webclient)$
+              - pattern: new HttpRequestMessage($METHOD, $URL)
+              - pattern: WebRequest.Create($URL)
+              - pattern: WebRequest.CreateHttp($URL)
+              - pattern: HttpWebRequest.Create($URL)
+              - pattern: new RestClient($URL)
+          - focus-metavariable: $URL
+
+  - id: relacel.csharp.deserialization.binary-formatter
+    languages: [csharp]
+    severity: ERROR
+    message: BinaryFormatter, SoapFormatter, NetDataContractSerializer, LosFormatter and ObjectStateFormatter can run code from the data they read, and are unsafe for any input a user can change. Use System.Text.Json or DataContractSerializer with known types.
+    metadata: {relacel-class: deserialization, relacel-severity: critical, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: new $FORMATTER(...)
+          - metavariable-regex:
+              metavariable: $FORMATTER
+              regex: ^(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter)$
+      - pattern: new JavaScriptSerializer(new SimpleTypeResolver())
+
+  - id: relacel.csharp.deserialization.type-name-handling
+    languages: [csharp]
+    severity: ERROR
+    message: Json.NET is told to read type names from the input (TypeNameHandling other than None), so a document can create dangerous types. Keep TypeNameHandling.None, or restrict types with a SerializationBinder allowlist.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: TypeNameHandling = TypeNameHandling.$MODE
+          - pattern: $SETTINGS.TypeNameHandling = TypeNameHandling.$MODE
+      - metavariable-regex:
+          metavariable: $MODE
+          regex: ^(All|Auto|Objects|Arrays)$
+
+  - id: relacel.csharp.weak-crypto.broken-cipher
+    languages: [csharp]
+    severity: WARNING
+    message: DES, 3DES, RC2, ECB mode and RSA keys under 2048 bits are broken or weak. Use AesGcm (or Aes with CBC and an HMAC), and RSA keys of 2048 bits or more.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: DES.Create(...)
+      - pattern: TripleDES.Create(...)
+      - pattern: RC2.Create(...)
+      - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: new RC2CryptoServiceProvider(...)
+      - pattern: $ALG.Mode = CipherMode.ECB
+      - pattern: Mode = CipherMode.ECB
+      - pattern: $ALG.EncryptEcb(...)
+      - pattern: $ALG.DecryptEcb(...)
+      - patterns:
+          - pattern-either:
+              - pattern: new RSACryptoServiceProvider($BITS)
+              - pattern: RSA.Create($BITS)
+              - pattern: $RSA.KeySize = $BITS
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+
+  - id: relacel.csharp.weak-crypto.legacy-tls-protocol
+    languages: [csharp]
+    severity: WARNING
+    message: SSL 2.0, SSL 3.0, TLS 1.0 and TLS 1.1 are deprecated and weak. Leave the protocol choice to the operating system (SslProtocols.None) or use Tls12 and Tls13.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: SslProtocols.Ssl2
+      - pattern: SslProtocols.Ssl3
+      - pattern: SslProtocols.Tls
+      - pattern: SslProtocols.Tls11
+      - pattern: SecurityProtocolType.Ssl3
+      - pattern: SecurityProtocolType.Tls
+      - pattern: SecurityProtocolType.Tls11
+
+  - id: relacel.csharp.weak-hash.md5-sha1
+    languages: [csharp]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA256 or better, and a password hash (PBKDF2 via Rfc2898DeriveBytes.Pbkdf2, or ASP.NET Core's PasswordHasher) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: MD5.Create(...)
+      - pattern: SHA1.Create(...)
+      - pattern: MD5.HashData(...)
+      - pattern: SHA1.HashData(...)
+      - pattern: new MD5CryptoServiceProvider()
+      - pattern: new SHA1CryptoServiceProvider()
+      - pattern: new SHA1Managed()
+      - pattern: HashAlgorithm.Create("=~/^(MD5|SHA1|SHA-1)$/")
+
+  - id: relacel.csharp.hardcoded-credentials.assigned-secret
+    languages: [csharp]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from configuration (user secrets, environment variables or a key vault).
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $TYPE $NAME = $LITERAL;
+          - pattern: var $NAME = $LITERAL;
+          - pattern: $NAME = $LITERAL
+          - pattern: $OBJ.$NAME = $LITERAL
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^\w*?(password|passwd|pwd|secret|secretkey|secret_key|apikey|api_key|accesskey|access_key|privatekey|private_key|authtoken|auth_token|accesstoken|access_token|clientsecret|client_secret|signingkey|signing_key|jwtkey|jwt_key)$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^@?(?i:"(?!(changeme|change-me|example|placeholder|password|secret|test|xxx+|\*+|<.*>|\$\{.*\}|\{\{.*\}\})")(?![^"]*\s)(?!https?://)[^"\s]{6,}")$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^@?"(?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
+      - focus-metavariable: $LITERAL
+
+  - id: relacel.csharp.hardcoded-credentials.literal-key-material
+    languages: [csharp]
+    severity: ERROR
+    message: A connection string password, credential or signing key is written into the code. Load it from configuration (user secrets, environment variables or a key vault) at run time.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: '"$CONNECTION"'
+          - metavariable-regex:
+              metavariable: $CONNECTION
+              regex: (?i)^(.*;)?\s*(password|pwd)\s*=\s*(?!(\{|\$|%|;|\*+;|password;|changeme))[^;\s]{3,}
+      - pattern: new SymmetricSecurityKey(Encoding.$ENC.GetBytes("..."))
+      - pattern: new NetworkCredential($USER, "...", ...)
+
+  - id: relacel.csharp.insecure-randomness.system-random-secret
+    languages: [csharp]
+    severity: WARNING
+    message: System.Random is predictable, so a token, password or key made with it can be guessed. Use RandomNumberGenerator (GetBytes, GetInt32 or GetHexString).
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $TYPE $NAME = $VALUE;
+                  - pattern: var $NAME = $VALUE;
+                  - pattern: $NAME = $VALUE
+                  - patterns:
+                      - pattern-inside: |
+                          $RET $NAME(...) { ... }
+                      - pattern: return $VALUE;
+              - metavariable-pattern:
+                  metavariable: $VALUE
+                  patterns:
+                    - pattern-either:
+                        - pattern: <... (Random $RND).$NEXT(...) ...>
+                        - pattern: <... new Random(...).$NEXT(...) ...>
+                        - pattern: <... Random.Shared.$NEXT(...) ...>
+          - patterns:
+              - pattern-inside: |
+                  var $RND = new Random(...);
+                  ...
+              - pattern-either:
+                  - pattern: $TYPE $NAME = <... $RND.$NEXT(...) ...>;
+                  - pattern: var $NAME = <... $RND.$NEXT(...) ...>;
+                  - pattern: $NAME = <... $RND.$NEXT(...) ...>
+                  - patterns:
+                      - pattern-inside: |
+                          $RET $NAME(...) { ... }
+                      - pattern: return <... $RND.$NEXT(...) ...>;
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(token|secret|password|passwd|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|reset_code|verificationcode|invitecode).*$
+
+  - id: relacel.csharp.open-redirect.redirect-to-request
+    languages: [csharp]
+    severity: WARNING
+    message: The response redirects to an address taken from the request, so a link to this site can send people anywhere. Use LocalRedirect, or check Url.IsLocalUrl(returnUrl) before redirecting.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(~?/[^/\\]|https?://[^/]+/)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: Url.IsLocalUrl($U)
+              - pattern: $HELPER.IsLocalUrl($U)
+              - pattern: $ALLOW.Contains($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Redirect($URL)
+              - pattern: RedirectPermanent($URL)
+              - pattern: RedirectPreserveMethod($URL)
+              - pattern: RedirectPermanentPreserveMethod($URL)
+              - pattern: new RedirectResult($URL, ...)
+              - pattern: Response.Redirect($URL, ...)
+              - pattern: $CTX.Response.Redirect($URL, ...)
+              - pattern: Results.Redirect($URL, ...)
+              - pattern: TypedResults.Redirect($URL, ...)
+          - focus-metavariable: $URL
+
+  - id: relacel.csharp.xxe.dtd-processing
+    languages: [csharp]
+    severity: ERROR
+    message: The XML reader is set to parse DTDs or resolve external resources, so a document can read local files or reach internal hosts. Keep DtdProcessing.Prohibit (or Ignore) and XmlResolver = null.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: DtdProcessing = DtdProcessing.Parse
+      - pattern: $SETTINGS.DtdProcessing = DtdProcessing.Parse
+      - pattern: XmlResolver = new XmlUrlResolver()
+      - pattern: $DOC.XmlResolver = new XmlUrlResolver()
+      - pattern: ProhibitDtd = false
+      - pattern: $READER.ProhibitDtd = false
+
+  - id: relacel.csharp.code-injection.dynamic-code
+    languages: [csharp]
+    severity: ERROR
+    message: Code built at run time is compiled and run (Roslyn scripting or CodeDom), with the application's rights. Run only fixed code and pass data in as globals or parameters.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: CSharpScript.EvaluateAsync($CODE, ...)
+          - pattern: CSharpScript.EvaluateAsync<$T>($CODE, ...)
+          - pattern: CSharpScript.RunAsync($CODE, ...)
+          - pattern: CSharpScript.Create($CODE, ...)
+          - pattern: $PROVIDER.CompileAssemblyFromSource($PARAMS, $CODE, ...)
+      - metavariable-pattern:
+          metavariable: $CODE
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.csharp.template-injection.request-template
+    languages: [csharp]
+    severity: ERROR
+    message: Request data is parsed as template source (Razor, Scriban, DotLiquid or Handlebars), so it can run code or read data on the server. Keep templates fixed and pass request data in as the model.
+    metadata: {relacel-class: template-injection, relacel-severity: critical, cwe: ["CWE-1336"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Template.Parse($TEMPLATE, ...)
+              - pattern: Handlebars.Compile($TEMPLATE)
+              - pattern: Engine.Razor.RunCompile($TEMPLATE, ...)
+              - pattern: $ENGINE.CompileRenderStringAsync($KEY, $TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+
+  - id: relacel.csharp.tls-verification-disabled.accept-any-certificate
+    languages: [csharp]
+    severity: ERROR
+    message: Server certificate checks are turned off (a validation callback that always returns true), so anyone on the network can read and change the traffic. Remove the callback, or check the certificate against a pinned thumbprint or a trusted CA.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: '$H.ServerCertificateCustomValidationCallback = ($A, $B, $C, $D) => true'
+      - pattern: 'ServerCertificateCustomValidationCallback = ($A, $B, $C, $D) => true'
+      - pattern: $H.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+      - pattern: ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+      - pattern: 'ServicePointManager.ServerCertificateValidationCallback = ($A, $B, $C, $D) => true'
+      - pattern: 'ServicePointManager.ServerCertificateValidationCallback = delegate { return true; }'
+      - pattern: '$OPTIONS.RemoteCertificateValidationCallback = ($A, $B, $C, $D) => true'
+      - pattern: 'RemoteCertificateValidationCallback = ($A, $B, $C, $D) => true'
+
+  - id: relacel.csharp.insecure-cookie.flags-missing
+    languages: [csharp]
+    severity: WARNING
+    message: A session or auth cookie is sent without Secure or HttpOnly, so it can travel over plain HTTP or be read by page scripts. Pass CookieOptions with Secure = true and HttpOnly = true (and keep the cookie policy's SecurePolicy at Always).
+    metadata: {relacel-class: insecure-cookie, relacel-severity: medium, cwe: ["CWE-614", "CWE-1004"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP.Cookies.Append($COOKIE, $VALUE)
+              - patterns:
+                  - pattern: '$RESP.Cookies.Append($COOKIE, $VALUE, new CookieOptions { ... })'
+                  - pattern-not: '$RESP.Cookies.Append($COOKIE, $VALUE, new CookieOptions { ..., Secure = true, ... })'
+              - patterns:
+                  - pattern: '$RESP.Cookies.Append($COOKIE, $VALUE, new CookieOptions { ... })'
+                  - pattern-not: '$RESP.Cookies.Append($COOKIE, $VALUE, new CookieOptions { ..., HttpOnly = true, ... })'
+          - metavariable-regex:
+              metavariable: $COOKIE
+              regex: (?i)^.*(sess|sid|auth|token|jwt|login|remember).*$
+      - pattern: $OPTIONS.Cookie.SecurePolicy = CookieSecurePolicy.None
+      - pattern: $OPTIONS.Cookie.HttpOnly = false
+      - pattern: $OPTIONS.HttpOnly = HttpOnlyPolicy.None
+
+  - id: relacel.csharp.cors-misconfiguration.any-origin-credentials
+    languages: [csharp]
+    severity: ERROR
+    message: CORS accepts any origin while allowing credentials, so any website can make signed-in requests and read the answers. List the allowed origins with WithOrigins.
+    metadata: {relacel-class: cors-misconfiguration, relacel-severity: high, cwe: ["CWE-942"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $POLICY.AllowCredentials()
+          - metavariable-pattern:
+              metavariable: $POLICY
+              patterns:
+                - pattern-either:
+                    - pattern: '<... $P.SetIsOriginAllowed($ORIGIN => true) ...>'
+                    - pattern: '<... $P.SetIsOriginAllowed(($ORIGIN) => true) ...>'
+      - patterns:
+          - pattern: $X.SetIsOriginAllowed($ORIGIN => true)
+          - pattern-inside: |
+              $X.AllowCredentials();
+              ...
+      - pattern: 'Response.Headers["Access-Control-Allow-Origin"] = Request.Headers["Origin"]'
+      - pattern: 'Response.Headers.Append("Access-Control-Allow-Origin", Request.Headers["Origin"])'
+      - pattern: '$CTX.Response.Headers["Access-Control-Allow-Origin"] = $CTX.Request.Headers["Origin"]'
+
+  - id: relacel.csharp.jwt-misuse.weak-validation
+    languages: [csharp]
+    severity: ERROR
+    message: The token validation turns off signature or expiry checks, so forged or stale tokens pass. Keep RequireSignedTokens, ValidateLifetime and RequireExpirationTime on, and do not replace the SignatureValidator.
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: RequireSignedTokens = false
+      - pattern: ValidateLifetime = false
+      - pattern: RequireExpirationTime = false
+      - pattern: $PARAMS.RequireSignedTokens = false
+      - pattern: $PARAMS.ValidateLifetime = false
+      - pattern: 'SignatureValidator = ($TOKEN, $PARAMETERS) => $RESULT'
+      - pattern: '$PARAMS.SignatureValidator = ($TOKEN, $PARAMETERS) => $RESULT'
+
+  - id: relacel.csharp.nosql-injection.mongo-built-query
+    languages: [csharp]
+    severity: ERROR
+    message: A MongoDB query or $where script is built from values that are not constant, so they can add operators or JavaScript. Build the query with Builders<T>.Filter and pass values as data.
+    metadata: {relacel-class: nosql-injection, relacel-severity: high, cwe: ["CWE-943"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '$"...{$X}..."'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: string.Format($FMT, ..., $X, ...)
+              - pattern: String.Format($FMT, ..., $X, ...)
+              - pattern: string.Concat(..., $X, ...)
+              - pattern: $SB.Append($X)
+              - pattern: $SB.AppendFormat($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: int.Parse(...)
+                - pattern-not: long.Parse(...)
+                - pattern-not: $ENC.LdapFilterEncode(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: Request.Query[...]
+          - pattern: Request.Form[...]
+          - pattern: Request.Headers[...]
+          - pattern: Request.Cookies[...]
+          - pattern: Request.RouteValues[...]
+          - pattern: Request.QueryString[...]
+          - pattern: Request.Params[...]
+          - pattern: Request.Body
+          - pattern: $CTX.Request.Query[...]
+          - pattern: $CTX.Request.Form[...]
+          - pattern: $CTX.Request.Headers[...]
+          - pattern: $CTX.Request.Cookies[...]
+          - pattern: $CTX.Request.RouteValues[...]
+          - pattern: $CTX.Request.Body
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR] $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., [$ATTR(...)] $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(FromQuery|FromBody|FromRoute|FromForm|FromHeader)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CONTROLLER : Controller { ... }
+              - pattern-inside: |
+                  class $CONTROLLER : ControllerBase { ... }
+          - pattern: |
+              public $RET $METHOD(..., string $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-either:
+              - pattern: $APP.$MAP($ROUTE, (..., string $PARAM, ...) => $BODY)
+              - pattern: $APP.$MAP($ROUTE, async (..., string $PARAM, ...) => $BODY)
+              - pattern: '$APP.$MAP($ROUTE, (..., string $PARAM, ...) => { ... })'
+              - pattern: '$APP.$MAP($ROUTE, async (..., string $PARAM, ...) => { ... })'
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: BsonDocument.Parse($QUERY)
+              - pattern: new BsonDocument("$where", $QUERY)
+              - pattern: new JsonFilterDefinition<$T>($QUERY)
+              - pattern: new BsonJavaScript($QUERY)
+          - focus-metavariable: $QUERY

@@ -1,0 +1,61 @@
+{
+  "$comment": "The classes every Relacel rule is filed under (metadata.relacel-class). Code packs must cover every class in `code` or mark it n/a with a reason in their coverage.json; IaC packs the same for `iac`. Extra classes may be used by any pack.",
+  "code": [
+    "sql-injection",
+    "command-injection",
+    "ldap-injection",
+    "xpath-injection",
+    "xss",
+    "path-traversal",
+    "ssrf",
+    "deserialization",
+    "weak-crypto",
+    "weak-hash",
+    "hardcoded-credentials",
+    "insecure-randomness",
+    "open-redirect",
+    "xxe",
+    "code-injection"
+  ],
+  "iac": [
+    "hardcoded-credentials",
+    "iac-public-access",
+    "iac-open-ingress",
+    "iac-encryption-disabled",
+    "iac-privileged",
+    "iac-root-user",
+    "iac-insecure-transport",
+    "iac-logging-disabled",
+    "iac-unpinned-image"
+  ],
+  "extra": [
+    "tls-verification-disabled",
+    "insecure-cookie",
+    "cors-misconfiguration",
+    "mass-assignment",
+    "prototype-pollution",
+    "regex-dos",
+    "memory-safety",
+    "format-string",
+    "debug-enabled",
+    "jwt-misuse",
+    "template-injection",
+    "nosql-injection",
+    "log-injection",
+    "csrf-disabled",
+    "iac-host-namespace",
+    "iac-capabilities",
+    "iac-resource-limits",
+    "iac-healthcheck",
+    "iac-iam-wildcard",
+    "iac-versioning-disabled",
+    "insecure-permissions",
+    "insecure-temp-file"
+  ],
+  "severities": [
+    "critical",
+    "high",
+    "medium",
+    "low"
+  ]
+}

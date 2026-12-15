@@ -1,0 +1,22 @@
+{
+  "pack": "java",
+  "kind": "code",
+  "languages": ["java"],
+  "classes": {
+    "sql-injection": ["relacel.java.sql-injection.built-query"],
+    "command-injection": ["relacel.java.command-injection.os-command"],
+    "ldap-injection": ["relacel.java.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.java.xpath-injection.built-expression"],
+    "xss": ["relacel.java.xss.servlet-response-writer", "relacel.java.xss.spring-string-response"],
+    "path-traversal": ["relacel.java.path-traversal.request-file-path"],
+    "ssrf": ["relacel.java.ssrf.request-url"],
+    "deserialization": ["relacel.java.deserialization.object-stream", "relacel.java.deserialization.unsafe-type-handling"],
+    "weak-crypto": ["relacel.java.weak-crypto.broken-cipher", "relacel.java.weak-crypto.legacy-tls-protocol"],
+    "weak-hash": ["relacel.java.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.java.hardcoded-credentials.assigned-secret", "relacel.java.hardcoded-credentials.literal-key-material"],
+    "insecure-randomness": ["relacel.java.insecure-randomness.util-random-secret"],
+    "open-redirect": ["relacel.java.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.java.xxe.parser-not-hardened"],
+    "code-injection": ["relacel.java.code-injection.script-eval", "relacel.java.code-injection.expression-language"]
+  }
+}

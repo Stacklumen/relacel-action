@@ -1,0 +1,489 @@
+# Relacel rule pack: Kubernetes manifests (plain YAML). Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.kubernetes.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.kubernetes.iac-privileged.privileged-container
+    languages: [yaml]
+    severity: ERROR
+    message: The container runs privileged (or with an unmasked /proc), which gives it root-level access to the node. Remove privileged and grant only the specific capabilities it needs.
+    metadata: {relacel-class: iac-privileged, relacel-severity: critical, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-inside: |
+          securityContext:
+            ...
+      - pattern-either:
+          - pattern: "privileged: true"
+          - pattern: "procMount: Unmasked"
+
+  - id: relacel.kubernetes.iac-privileged.privilege-escalation
+    languages: [yaml]
+    severity: WARNING
+    message: The container allows privilege escalation, so a setuid binary or kernel flaw can raise its rights. Set allowPrivilegeEscalation to false.
+    metadata: {relacel-class: iac-privileged, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern: "allowPrivilegeEscalation: true"
+
+  - id: relacel.kubernetes.iac-root-user.run-as-root
+    languages: [yaml]
+    severity: WARNING
+    message: The pod or container is set to run as root (UID 0), so a break-out lands with full rights. Set runAsNonRoot to true and runAsUser to a non-zero UID.
+    metadata: {relacel-class: iac-root-user, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-inside: |
+          securityContext:
+            ...
+      - pattern-either:
+          - pattern: "runAsUser: 0"
+          - pattern: "runAsNonRoot: false"
+
+  - id: relacel.kubernetes.iac-host-namespace.host-namespaces
+    languages: [yaml]
+    severity: ERROR
+    message: The pod shares the node's network, process or IPC namespace, so it can see and reach host services and other pods' processes. Remove hostNetwork, hostPID and hostIPC.
+    metadata: {relacel-class: iac-host-namespace, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-either:
+          - pattern: "hostNetwork: true"
+          - pattern: "hostPID: true"
+          - pattern: "hostIPC: true"
+
+  - id: relacel.kubernetes.iac-host-namespace.host-path-volume
+    languages: [yaml]
+    severity: ERROR
+    message: The pod mounts a path from the node's filesystem, which can expose node secrets or the container runtime socket and allow a break-out. Use a persistentVolumeClaim, configMap, secret or emptyDir instead.
+    metadata: {relacel-class: iac-host-namespace, relacel-severity: high, cwe: ["CWE-250", "CWE-668"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern: |
+          hostPath:
+            ...
+            path: $PATH
+            ...
+
+  - id: relacel.kubernetes.iac-capabilities.dangerous-capabilities
+    languages: [yaml]
+    severity: ERROR
+    message: The container adds a Linux capability that allows host takeover or network spoofing (such as SYS_ADMIN, NET_ADMIN, SYS_PTRACE or ALL). Drop ALL capabilities and add back only narrow ones such as NET_BIND_SERVICE.
+    metadata: {relacel-class: iac-capabilities, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-inside: |
+          capabilities:
+            ...
+      - pattern-inside: |
+          add: [...]
+      - pattern: $CAP
+      - metavariable-regex:
+          metavariable: $CAP
+          regex: ^(CAP_)?(ALL|SYS_ADMIN|NET_ADMIN|SYS_PTRACE|SYS_MODULE|SYS_RAWIO|DAC_READ_SEARCH|DAC_OVERRIDE|BPF|PERFMON|SYS_BOOT|MAC_ADMIN|NET_RAW)$
+
+  - id: relacel.kubernetes.iac-capabilities.unconfined-profile
+    languages: [yaml]
+    severity: WARNING
+    message: The seccomp or AppArmor profile is set to unconfined, which removes the kernel-level limits on what the container can call. Use RuntimeDefault (or a custom Localhost profile).
+    metadata: {relacel-class: iac-capabilities, relacel-severity: medium, cwe: ["CWE-693"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-either:
+          - pattern: |
+              seccompProfile:
+                type: Unconfined
+          - pattern: |
+              appArmorProfile:
+                type: Unconfined
+          - patterns:
+              - pattern: "$ANNOTATION: unconfined"
+              - metavariable-regex:
+                  metavariable: $ANNOTATION
+                  regex: ^(seccomp\.security\.alpha\.kubernetes\.io/pod|container\.seccomp\.security\.alpha\.kubernetes\.io/.+|container\.apparmor\.security\.beta\.kubernetes\.io/.+)$
+
+  - id: relacel.kubernetes.iac-unpinned-image.untagged-or-latest
+    languages: [yaml]
+    severity: WARNING
+    message: The container image has no tag or uses latest, so a new push can change what runs without a change to the manifest. Pin a version tag, or better a digest (image@sha256:...).
+    metadata: {relacel-class: iac-unpinned-image, relacel-severity: medium, cwe: ["CWE-494", "CWE-1357"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern: "image: $IMAGE"
+      - metavariable-regex:
+          metavariable: $IMAGE
+          regex: ^(?!.*@sha256:)(.*/)?[^/:\s]+(:latest)?$
+
+  - id: relacel.kubernetes.iac-resource-limits.missing-limits
+    languages: [yaml]
+    severity: WARNING
+    message: The container sets no resource limits, so one runaway or attacked pod can starve the node. Set resources.limits (at least memory) and matching requests.
+    metadata: {relacel-class: iac-resource-limits, relacel-severity: low, cwe: ["CWE-770"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-inside: |
+          containers:
+            ...
+      - pattern: |
+          name: $NAME
+          image: $IMAGE
+          ...
+      - pattern-not: |
+          name: $NAME
+          image: $IMAGE
+          resources:
+            ...
+            limits: $LIMITS
+            ...
+          ...
+
+  - id: relacel.kubernetes.iac-healthcheck.missing-probes
+    languages: [yaml]
+    severity: INFO
+    message: The long-running container has no liveness, readiness or startup probe, so Kubernetes keeps sending traffic to it when it hangs. Add a readinessProbe and a livenessProbe.
+    metadata: {relacel-class: iac-healthcheck, relacel-severity: low, cwe: ["CWE-693"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController)$
+      - pattern-inside: |
+          containers:
+            ...
+      - pattern: |
+          name: $NAME
+          image: $IMAGE
+          ...
+      - pattern-not: |
+          name: $NAME
+          image: $IMAGE
+          livenessProbe: $PROBE
+          ...
+      - pattern-not: |
+          name: $NAME
+          image: $IMAGE
+          readinessProbe: $PROBE
+          ...
+      - pattern-not: |
+          name: $NAME
+          image: $IMAGE
+          startupProbe: $PROBE
+          ...
+
+  - id: relacel.kubernetes.hardcoded-credentials.env-literal-secret
+    languages: [yaml]
+    severity: ERROR
+    message: A password, token or key is set as a literal environment value in the manifest. Store it in a Secret (or an external secret store) and reference it with valueFrom.secretKeyRef.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Pod|Deployment|DaemonSet|StatefulSet|ReplicaSet|ReplicationController|Job|CronJob|PodTemplate)$
+      - pattern-inside: |
+          env:
+            ...
+      - pattern: |
+          name: $NAME
+          value: $VALUE
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(.*_)?(password|passwd|pwd|secret|secret_key|secret_key_base|token|api_key|apikey|access_key|secret_access_key|private_key|client_secret|auth_token|access_token)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!["']?(changeme|change-me|example|placeholder|xxx+|\*+|<.*>)["']?$)(?!["']?\$\()["']?[^\s]{6,}$
+
+  - id: relacel.kubernetes.hardcoded-credentials.secret-manifest-values
+    languages: [yaml]
+    severity: WARNING
+    message: A Secret manifest carries its values in the file, so the secret is stored in the repository (base64 is not encryption). Create it from a secret store (External Secrets, Sealed Secrets, SOPS) instead of committing it.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: medium, cwe: ["CWE-798", "CWE-312"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: Secret
+          ...
+      - pattern-either:
+          - pattern: "stringData: $DATA"
+          - pattern: "data: $DATA"
+      - pattern-not: "stringData: {}"
+      - pattern-not: "data: {}"
+
+  - id: relacel.kubernetes.iac-public-access.anonymous-binding
+    languages: [yaml]
+    severity: ERROR
+    message: A role is bound to system:anonymous or system:unauthenticated, so anyone who can reach the API server gets those permissions without logging in. Bind the role to specific users, groups or service accounts.
+    metadata: {relacel-class: iac-public-access, relacel-severity: critical, cwe: ["CWE-284", "CWE-306"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(RoleBinding|ClusterRoleBinding)$
+      - pattern-inside: |
+          subjects:
+            ...
+      - pattern: "name: $SUBJECT"
+      - metavariable-regex:
+          metavariable: $SUBJECT
+          regex: ^system:(anonymous|unauthenticated)$
+
+  - id: relacel.kubernetes.iac-open-ingress.load-balancer-open
+    languages: [yaml]
+    severity: WARNING
+    message: The Service gets a cloud load balancer that accepts traffic from any address. Set loadBalancerSourceRanges to the client ranges, or make it internal with the provider's annotation and expose it through an Ingress.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: medium, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: Service
+          ...
+      - pattern-either:
+          - patterns:
+              - pattern: "type: LoadBalancer"
+              - pattern-not-inside: |
+                  spec:
+                    ...
+                    loadBalancerSourceRanges: $RANGES
+                    ...
+              - pattern-not-inside: |
+                  metadata:
+                    ...
+                    annotations:
+                      ...
+                      service.beta.kubernetes.io/aws-load-balancer-internal: $FLAG
+                      ...
+                    ...
+                  ...
+              - pattern-not-inside: |
+                  metadata:
+                    ...
+                    annotations:
+                      ...
+                      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+                      ...
+                    ...
+                  ...
+              - pattern-not-inside: |
+                  metadata:
+                    ...
+                    annotations:
+                      ...
+                      networking.gke.io/load-balancer-type: Internal
+                      ...
+                    ...
+                  ...
+              - pattern-not-inside: |
+                  metadata:
+                    ...
+                    annotations:
+                      ...
+                      service.beta.kubernetes.io/azure-load-balancer-internal: $FLAG
+                      ...
+                    ...
+                  ...
+          - patterns:
+              - pattern-inside: |
+                  loadBalancerSourceRanges: [...]
+              - pattern-either:
+                  - pattern: 0.0.0.0/0
+                  - pattern: ::/0
+
+  - id: relacel.kubernetes.iac-open-ingress.network-policy-allow-all
+    languages: [yaml]
+    severity: WARNING
+    message: The NetworkPolicy admits traffic from every source (an empty ingress rule or 0.0.0.0/0), which undoes the isolation it is meant to add. List the namespaces, pods or address ranges that may connect.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: medium, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: NetworkPolicy
+          ...
+      - pattern-inside: |
+          ingress: [...]
+      - pattern-either:
+          - pattern: "{}"
+          - pattern: |
+              cidr: 0.0.0.0/0
+
+  - id: relacel.kubernetes.iac-insecure-transport.ingress-without-tls
+    languages: [yaml]
+    severity: WARNING
+    message: The Ingress serves plain HTTP (no tls section, or the HTTPS redirect is turned off), so traffic and session cookies cross the network unencrypted. Add a tls section with a certificate and keep the HTTPS redirect on.
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: Ingress
+          ...
+      - pattern-either:
+          - patterns:
+              - pattern: "spec: $SPEC"
+              - pattern-not: |
+                  spec:
+                    ...
+                    tls: $TLS
+                    ...
+          - patterns:
+              - pattern: '$ANNOTATION: "false"'
+              - metavariable-regex:
+                  metavariable: $ANNOTATION
+                  regex: ^nginx\.ingress\.kubernetes\.io/(ssl-redirect|force-ssl-redirect)$
+
+  - id: relacel.kubernetes.iac-iam-wildcard.rbac-wildcard
+    languages: [yaml]
+    severity: ERROR
+    message: A Role or ClusterRole rule grants every verb or every resource ("*"), which includes reading Secrets and changing RBAC itself. List the exact resources and verbs needed.
+    metadata: {relacel-class: iac-iam-wildcard, relacel-severity: high, cwe: ["CWE-269"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Role|ClusterRole)$
+      - pattern-inside: |
+          rules:
+            ...
+      - pattern-either:
+          - pattern: |
+              verbs: [..., "*", ...]
+              ...
+          - pattern: |
+              resources: [..., "*", ...]
+              ...
+
+  - id: relacel.kubernetes.iac-iam-wildcard.cluster-admin-binding
+    languages: [yaml]
+    severity: ERROR
+    message: The binding grants cluster-admin, full control of the whole cluster. Bind a role limited to the namespaces, resources and verbs the subject needs.
+    metadata: {relacel-class: iac-iam-wildcard, relacel-severity: high, cwe: ["CWE-269"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: $KIND
+          ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(RoleBinding|ClusterRoleBinding)$
+      - pattern: |
+          roleRef:
+            ...
+            name: cluster-admin
+            ...
+
+  - id: relacel.kubernetes.iac-encryption-disabled.storage-class-unencrypted
+    languages: [yaml]
+    severity: WARNING
+    message: The StorageClass creates volumes with encryption switched off. Set the encrypted parameter to "true" (and a kmsKeyId if you manage keys).
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          apiVersion: $API
+          kind: StorageClass
+          ...
+      - pattern-inside: |
+          parameters:
+            ...
+      - pattern-either:
+          - pattern: 'encrypted: "false"'
+          - pattern: "encrypted: false"

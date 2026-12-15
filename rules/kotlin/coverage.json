@@ -1,0 +1,22 @@
+{
+  "pack": "kotlin",
+  "kind": "code",
+  "languages": ["kotlin"],
+  "classes": {
+    "sql-injection": ["relacel.kotlin.sql-injection.built-query"],
+    "command-injection": ["relacel.kotlin.command-injection.os-command"],
+    "ldap-injection": ["relacel.kotlin.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.kotlin.xpath-injection.built-expression"],
+    "xss": ["relacel.kotlin.xss.response-from-request", "relacel.kotlin.xss.kotlinx-html-unsafe", "relacel.kotlin.xss.spring-string-response"],
+    "path-traversal": ["relacel.kotlin.path-traversal.request-file-path"],
+    "ssrf": ["relacel.kotlin.ssrf.request-url"],
+    "deserialization": ["relacel.kotlin.deserialization.object-stream", "relacel.kotlin.deserialization.unsafe-type-handling"],
+    "weak-crypto": ["relacel.kotlin.weak-crypto.broken-cipher", "relacel.kotlin.weak-crypto.legacy-tls-protocol"],
+    "weak-hash": ["relacel.kotlin.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.kotlin.hardcoded-credentials.assigned-secret", "relacel.kotlin.hardcoded-credentials.literal-key-material"],
+    "insecure-randomness": ["relacel.kotlin.insecure-randomness.predictable-random-secret"],
+    "open-redirect": ["relacel.kotlin.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.kotlin.xxe.parser-not-hardened"],
+    "code-injection": ["relacel.kotlin.code-injection.script-eval", "relacel.kotlin.code-injection.expression-language"]
+  }
+}

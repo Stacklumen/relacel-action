@@ -1,0 +1,22 @@
+{
+  "pack": "javascript",
+  "kind": "code",
+  "languages": ["javascript", "typescript"],
+  "classes": {
+    "sql-injection": ["relacel.javascript.sql-injection.built-query"],
+    "command-injection": ["relacel.javascript.command-injection.child-process-shell"],
+    "ldap-injection": ["relacel.javascript.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.javascript.xpath-injection.built-expression"],
+    "xss": ["relacel.javascript.xss.dom-html-sink", "relacel.javascript.xss.react-dangerous-html", "relacel.javascript.xss.response-from-request"],
+    "path-traversal": ["relacel.javascript.path-traversal.request-file-path"],
+    "ssrf": ["relacel.javascript.ssrf.request-url"],
+    "deserialization": ["relacel.javascript.deserialization.unsafe-deserializer"],
+    "weak-crypto": ["relacel.javascript.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.javascript.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.javascript.hardcoded-credentials.assigned-secret", "relacel.javascript.hardcoded-credentials.jwt-literal-secret"],
+    "insecure-randomness": ["relacel.javascript.insecure-randomness.math-random-secret"],
+    "open-redirect": ["relacel.javascript.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.javascript.xxe.libxml-entities"],
+    "code-injection": ["relacel.javascript.code-injection.eval-like"]
+  }
+}

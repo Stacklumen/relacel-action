@@ -1,0 +1,1 @@
+{"pins":[{"identity":"swift-nio","kind":"remoteSourceControl","location":"https://github.com/apple/swift-nio.git","state":{"revision":"0","version":"2.29.0"}}],"version":2}

@@ -1,0 +1,22 @@
+{
+  "pack": "scala",
+  "kind": "code",
+  "languages": ["scala"],
+  "classes": {
+    "sql-injection": ["relacel.scala.sql-injection.built-query", "relacel.scala.sql-injection.literal-splice"],
+    "command-injection": ["relacel.scala.command-injection.built-command-line", "relacel.scala.command-injection.shell-wrapper"],
+    "ldap-injection": ["relacel.scala.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.scala.xpath-injection.built-expression"],
+    "xss": ["relacel.scala.xss.html-from-request"],
+    "path-traversal": ["relacel.scala.path-traversal.request-path"],
+    "ssrf": ["relacel.scala.ssrf.request-url"],
+    "deserialization": ["relacel.scala.deserialization.java-serialization"],
+    "weak-crypto": ["relacel.scala.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.scala.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.scala.hardcoded-credentials.literal-secret"],
+    "insecure-randomness": ["relacel.scala.insecure-randomness.random-for-secret"],
+    "open-redirect": ["relacel.scala.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.scala.xxe.scala-xml-default-parser", "relacel.scala.xxe.jaxp-factory-defaults"],
+    "code-injection": ["relacel.scala.code-injection.dynamic-eval"]
+  }
+}

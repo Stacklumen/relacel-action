@@ -1,0 +1,22 @@
+{
+  "pack": "elixir",
+  "kind": "code",
+  "languages": ["elixir", "generic"],
+  "classes": {
+    "sql-injection": ["relacel.elixir.sql-injection.interpolated-query"],
+    "command-injection": ["relacel.elixir.command-injection.shell-c", "relacel.elixir.command-injection.os-shell"],
+    "ldap-injection": ["relacel.elixir.ldap-injection.interpolated-dn"],
+    "xpath-injection": ["relacel.elixir.xpath-injection.interpolated-xpath"],
+    "xss": ["relacel.elixir.xss.raw-html", "relacel.elixir.xss.raw-in-template", "relacel.elixir.xss.html-response"],
+    "path-traversal": ["relacel.elixir.path-traversal.request-path"],
+    "ssrf": ["relacel.elixir.ssrf.request-url"],
+    "deserialization": ["relacel.elixir.deserialization.binary-to-term"],
+    "weak-crypto": ["relacel.elixir.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.elixir.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.elixir.hardcoded-credentials.literal-secret"],
+    "insecure-randomness": ["relacel.elixir.insecure-randomness.rand-for-secret"],
+    "open-redirect": ["relacel.elixir.open-redirect.external-redirect"],
+    "xxe": ["relacel.elixir.xxe.xmerl-entities", "relacel.elixir.xxe.sweetxml-dtd"],
+    "code-injection": ["relacel.elixir.code-injection.eval-string"]
+  }
+}

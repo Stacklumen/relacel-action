@@ -1,0 +1,799 @@
+# Relacel rule pack: Ruby. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.ruby.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.ruby.sql-injection.request-data-in-query
+    languages: [ruby]
+    severity: ERROR
+    message: Request data is used as SQL text in an ActiveRecord or database call. Pass values as bind parameters (where("name = ?", value) or a hash of conditions) instead of SQL text.
+    metadata: {relacel-class: sql-injection, relacel-severity: critical, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $M.$QUERY($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $QUERY
+                      regex: ^(where|rewhere|find_by|find_by_sql|count_by_sql|order|reorder|group|having|joins|select|pluck|from|update_all|delete_by|destroy_by)$
+              - patterns:
+                  - pattern: $CONN.$EXEC($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $EXEC
+                      regex: ^(execute|exec_query|exec_update|exec_delete|exec_insert|select_all|select_one|select_value|select_values|select_rows|exec|exec_params|async_exec|query)$
+              - pattern: $M.where.not($Q, ...)
+              - pattern: Arel.sql($Q)
+              - pattern: Sequel.lit($Q, ...)
+          # SQL text built in the call itself is reported by sql-injection.interpolated-query.
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^(?!["'`%\[{]|<<[~-]?|(Kernel\.)?(format|sprintf)\b)(?:'[^']*'|"[^"]*"|[^'"+])+$
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $X.to_i
+          - pattern: $X.to_f
+          - pattern: Integer(...)
+          - pattern: Float(...)
+          - pattern: $C.quote(...)
+          - pattern: $M.sanitize_sql(...)
+          - pattern: $M.sanitize_sql_array(...)
+          - pattern: $M.sanitize_sql_for_conditions(...)
+          - pattern: $M.sanitize_sql_like(...)
+          - pattern: '$LIST.include?($X) ? $X : $DEFAULT'
+
+  - id: relacel.ruby.sql-injection.interpolated-query
+    languages: [ruby]
+    severity: ERROR
+    message: SQL text is built by interpolating or joining a value into the string. Use bind parameters (where("name = ?", value) or a hash of conditions) or sanitize_sql_array instead.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $M.$QUERY($Q, ...)
+              - metavariable-regex:
+                  metavariable: $QUERY
+                  regex: ^(where|rewhere|find_by|find_by_sql|count_by_sql|order|reorder|group|having|joins|select|pluck|from|update_all|delete_by|destroy_by)$
+          - patterns:
+              - pattern: $CONN.$EXEC($Q, ...)
+              - metavariable-regex:
+                  metavariable: $EXEC
+                  regex: ^(execute|exec_query|exec_update|exec_delete|exec_insert|select_all|select_one|select_value|select_values|select_rows|exec|exec_params|async_exec|query)$
+          - pattern: $M.where.not($Q, ...)
+          - pattern: Arel.sql($Q)
+          - pattern: Sequel.lit($Q, ...)
+      - metavariable-pattern:
+          metavariable: $Q
+          patterns:
+            - pattern-either:
+                - pattern-inside: '"...#{$I}..."'
+                - pattern-inside: $A + $B
+                - pattern-inside: $A % $B
+                - pattern-inside: format(...)
+                - pattern-inside: sprintf(...)
+            # A variable, instance variable or bare method call (params, current_user ...).
+            - pattern: $V
+            - metavariable-regex:
+                metavariable: $V
+                regex: ^@{0,2}[a-z_]\w*$
+            # Numbers and quoted or sanitized values are safe to join.
+            - pattern-not-inside: $X.to_i
+            - pattern-not-inside: $X.to_f
+            - pattern-not-inside: $X.id
+            - pattern-not-inside: $X.count
+            - pattern-not-inside: $X.size
+            - pattern-not-inside: $X.length
+            - pattern-not-inside: $X.map(&:to_i)
+            - pattern-not-inside: Integer(...)
+            - pattern-not-inside: Float(...)
+            - pattern-not-inside: $C.quote(...)
+            - pattern-not-inside: $C.quote_table_name(...)
+            - pattern-not-inside: $C.quote_column_name(...)
+            - pattern-not-inside: $C.quote_string(...)
+            - pattern-not-inside: $M2.sanitize_sql(...)
+            - pattern-not-inside: $M2.sanitize_sql_array(...)
+            - pattern-not-inside: $M2.sanitize_sql_like(...)
+      - pattern-not-inside: |
+          $V = $X.to_i
+          ...
+      - pattern-not-inside: |
+          $V = Integer(...)
+          ...
+      - pattern-not-inside: |
+          $V = $C.quote(...)
+          ...
+
+  - id: relacel.ruby.command-injection.request-data-in-command
+    languages: [ruby]
+    severity: ERROR
+    message: Request data reaches a shell command. Pass the program and its arguments separately (system("convert", path)) so no shell runs, or quote each value with Shellwords.escape.
+    metadata: {relacel-class: command-injection, relacel-severity: critical, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: system($CMD)
+              - pattern: exec($CMD)
+              - pattern: spawn($CMD)
+              - pattern: Kernel.system($CMD)
+              - pattern: Kernel.exec($CMD)
+              - pattern: Kernel.spawn($CMD)
+              - pattern: Process.spawn($CMD)
+              - pattern: IO.popen($CMD, ...)
+              - pattern: Open3.$OPEN3($CMD)
+              - pattern: 'Open3.$OPEN3($CMD, $KW: $VAL)'
+          # Command text built in the call itself is reported by command-injection.interpolated-command.
+          - metavariable-regex:
+              metavariable: $CMD
+              regex: ^(?!["'`%\[{]|<<[~-]?|(Kernel\.)?(format|sprintf)\b)(?:'[^']*'|"[^"]*"|[^'"+])+$
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: open($PATH, ...)
+              - pattern: Kernel.open($PATH, ...)
+          - focus-metavariable: $PATH
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Shellwords.escape(...)
+          - pattern: Shellwords.shellescape(...)
+          - pattern: $X.shellescape
+          - pattern: $X.to_i
+
+  - id: relacel.ruby.command-injection.interpolated-command
+    languages: [ruby]
+    severity: ERROR
+    message: A shell command is built by interpolating a value that is not quoted. Pass the program and its arguments separately (system("tar", "czf", out, dir)) so no shell runs, or quote the value with Shellwords.escape.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $CMD
+              - pattern: "`...`"
+          - patterns:
+              - pattern-either:
+                  - pattern: system($CMD)
+                  - pattern: exec($CMD)
+                  - pattern: spawn($CMD)
+                  - pattern: Kernel.system($CMD)
+                  - pattern: Kernel.exec($CMD)
+                  - pattern: Kernel.spawn($CMD)
+                  - pattern: Process.spawn($CMD)
+                  - pattern: IO.popen($CMD, ...)
+                  - pattern: Open3.$OPEN3($CMD)
+                  - pattern: 'Open3.$OPEN3($CMD, $KW: $VAL)'
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-either:
+                - pattern-inside: '"...#{$I}..."'
+                - pattern-inside: "`...#{$I}...`"
+                - pattern-inside: $A + $B
+                - pattern-inside: $A % $B
+                - pattern-inside: format(...)
+            # A variable, instance variable or bare method call (params, current_user ...).
+            - pattern: $V
+            - metavariable-regex:
+                metavariable: $V
+                regex: ^@{0,2}[a-z_]\w*$
+            - pattern-not-inside: Shellwords.escape(...)
+            - pattern-not-inside: Shellwords.shellescape(...)
+            - pattern-not-inside: Shellwords.join(...)
+            - pattern-not-inside: $X.shellescape
+            - pattern-not-inside: $X.to_i
+            - pattern-not-inside: Integer(...)
+      - pattern-not-inside: |
+          $V = Shellwords.escape(...)
+          ...
+      - pattern-not-inside: |
+          $V = $X.shellescape
+          ...
+      - pattern-not-inside: |
+          $V = $X.to_i
+          ...
+
+  - id: relacel.ruby.ldap-injection.request-data-in-filter
+    languages: [ruby]
+    severity: ERROR
+    message: Request data is put into an LDAP filter string. Build the filter with Net::LDAP::Filter.eq (or other Filter helpers), which escape the value, or escape it with Net::LDAP::Filter.escape.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Net::LDAP::Filter.construct($FILTER)
+              - pattern: Net::LDAP::Filter.from_rfc2254($FILTER)
+              - pattern: Net::LDAP::Filter.from_rfc4515($FILTER)
+              - pattern: '$LDAP.search(..., filter: $FILTER, ...)'
+              - pattern: '$LDAP.search_entries(..., filter: $FILTER, ...)'
+          - focus-metavariable: $FILTER
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Net::LDAP::Filter.escape(...)
+          - patterns:
+              - pattern: Net::LDAP::Filter.$HELPER(...)
+              - metavariable-regex:
+                  metavariable: $HELPER
+                  regex: ^(eq|equals|ne|begins|ends|contains|ge|le|bineq)$
+
+  - id: relacel.ruby.xpath-injection.request-data-in-xpath
+    languages: [ruby]
+    severity: ERROR
+    message: Request data is put into an XPath expression. Pass it as an XPath variable (doc.xpath("//user[@name=$name]", nil, name => value)) instead of building the expression.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DOC.xpath($EXPR, ...)
+              - pattern: $DOC.at_xpath($EXPR, ...)
+              - pattern: REXML::XPath.first($DOC, $EXPR, ...)
+              - pattern: REXML::XPath.match($DOC, $EXPR, ...)
+              - pattern: REXML::XPath.each($DOC, $EXPR, ...)
+          - focus-metavariable: $EXPR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $X.to_i
+          - pattern: Integer(...)
+
+  - id: relacel.ruby.xss.html-safe-or-raw
+    languages: [ruby]
+    severity: WARNING
+    message: A string built at run time is marked html_safe or passed to raw, so it is written into the page without escaping. Let the view escape it, or build the markup with content_tag, safe_join or sanitize.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $X.html_safe
+          - pattern: raw($X)
+          - pattern: $X.html_safe!
+      - pattern-not: '"...".html_safe'
+      - pattern-not: raw("...")
+      - pattern-not: t(...).html_safe
+      - pattern-not: I18n.t(...).html_safe
+      - pattern-not: raw(t(...))
+      - pattern-not: $J.to_json.html_safe
+      - pattern-not: sanitize(...).html_safe
+      - pattern-not: raw(sanitize(...))
+
+  - id: relacel.ruby.xss.request-data-in-link-href
+    languages: [ruby]
+    severity: WARNING
+    message: A link's address comes from the request, so a javascript URL can run script when it is clicked. Allow only http(s) addresses or paths on this site before linking to it.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: link_to($TEXT, $URL, ...)
+              - pattern: $VIEW.link_to($TEXT, $URL, ...)
+          - focus-metavariable: $URL
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^\w+_(path|url)$
+
+  - id: relacel.ruby.path-traversal.request-data-in-file-path
+    languages: [ruby]
+    severity: ERROR
+    message: A file is read, sent, written or deleted at a path taken from the request, so ../ can reach any file. Keep only the file name (File.basename) and resolve it under a fixed folder, checking the expanded path stays inside it.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: send_file($PATH, ...)
+              - pattern: 'render(..., file: $PATH, ...)'
+              - patterns:
+                  - pattern: File.$FILEOP($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FILEOP
+                      regex: ^(read|open|new|readlines|foreach|write|binread|binwrite|delete|unlink|truncate|readlink)$
+              - patterns:
+                  - pattern: IO.$FILEOP($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FILEOP
+                      regex: ^(read|readlines|foreach|binread|write|binwrite)$
+              - pattern: Pathname.new($PATH)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern: FileUtils.$FILEOP(...)
+          - metavariable-regex:
+              metavariable: $FILEOP
+              regex: ^(rm|rm_f|rm_r|rm_rf|remove|remove_dir|remove_file|remove_entry|cp|cp_r|copy|copy_file|mv|move|ln|ln_s|install)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: File.basename(...)
+          - pattern: $X.to_i
+
+  - id: relacel.ruby.ssrf.request-data-in-url
+    languages: [ruby]
+    severity: ERROR
+    message: An outbound request goes to an address taken from the request. Build the URL from a fixed host, or check the host against an allowlist (and block internal addresses) before sending.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: Net::HTTP.$HTTPOP($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTPOP
+                      regex: ^(get|get_response|get_print|post|post_form|start|new)$
+              - pattern: URI.open($URL, ...)
+              - pattern: URI.parse($URL).open(...)
+              - pattern: URI.parse($URL).read(...)
+              - pattern: URI($URL).open(...)
+              - pattern: URI($URL).read(...)
+              - pattern: 'Faraday.new(..., url: $URL, ...)'
+              - pattern: 'RestClient::Request.execute(..., url: $URL, ...)'
+              - patterns:
+                  - pattern: $CLIENT.$VERB($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: ^(HTTParty|Faraday|RestClient|HTTP|Excon|Typhoeus|HTTPX)$
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|new)$
+          # A fixed scheme and host with only the path or query from input is not a forged destination.
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!(URI(\.parse)?\(\s*)?["']https?://[\w.-]+(:\d+)?/)
+          - focus-metavariable: $URL
+
+  - id: relacel.ruby.deserialization.unsafe-load
+    languages: [ruby]
+    severity: ERROR
+    message: Marshal, YAML.load (before Psych 4), YAML.unsafe_load, Oj object mode and JSON.load can build arbitrary objects, which leads to code execution on crafted data. Use JSON.parse or YAML.safe_load with permitted_classes.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: Marshal.load($DATA, ...)
+          - pattern: Marshal.restore($DATA, ...)
+          - pattern: YAML.unsafe_load($DATA, ...)
+          - pattern: Psych.unsafe_load($DATA, ...)
+          - pattern: YAML.load($DATA)
+          - pattern: Psych.load($DATA)
+          - pattern: Oj.load($DATA)
+          - pattern: 'Oj.load($DATA, mode: :object)'
+          - pattern: Oj.object_load($DATA, ...)
+          - pattern: JSON.load($DATA, ...)
+      - pattern-not: YAML.load("...")
+      - pattern-not: YAML.load(File.read("..."))
+      - pattern-not: YAML.load(IO.read("..."))
+      - pattern-not: JSON.load("...")
+
+  - id: relacel.ruby.weak-crypto.broken-cipher
+    languages: [ruby]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish and ECB mode are broken or weak. Use OpenSSL::Cipher.new("aes-256-gcm") with a random IV, or RbNaCl.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: OpenSSL::Cipher.new($ALGO)
+          - metavariable-regex:
+              metavariable: $ALGO
+              regex: (?i)^["']((des|des3|des-ede3?|rc2|rc4|bf|blowfish|cast5?|idea|seed)(-|["'])|[\w-]*-ecb["']$)
+      - pattern: OpenSSL::Cipher::DES.new(...)
+      - pattern: OpenSSL::Cipher::RC4.new(...)
+      - pattern: OpenSSL::Cipher::RC2.new(...)
+      - pattern: OpenSSL::Cipher::BF.new(...)
+      - pattern: OpenSSL::Cipher::CAST5.new(...)
+      - pattern: OpenSSL::Cipher::AES.new($BITS, :ECB)
+      - pattern: OpenSSL::Cipher::AES.new($BITS, "ECB")
+      - pattern: OpenSSL::Cipher::AES128.new(:ECB)
+      - pattern: OpenSSL::Cipher::AES192.new(:ECB)
+      - pattern: OpenSSL::Cipher::AES256.new(:ECB)
+
+  - id: relacel.ruby.weak-hash.weak-digest-for-secret
+    languages: [ruby]
+    severity: WARNING
+    message: A password, secret or token is hashed with MD5 or SHA-1 (broken), or a password with a fast plain hash. Use bcrypt (has_secure_password) or argon2 for passwords, and SHA-256 or OpenSSL::HMAC with SHA-256 for tokens and signatures.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328", "CWE-916"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Digest::MD5.$FN($VALUE, ...)
+              - pattern: Digest::SHA1.$FN($VALUE, ...)
+              - pattern: OpenSSL::Digest::MD5.$FN($VALUE, ...)
+              - pattern: OpenSSL::Digest::SHA1.$FN($VALUE, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(hexdigest|digest|base64digest)$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: (?i).*(pass(word|wd)?\b|passwd|pwd\b|secret|token|api_?key|private_?key|sign(ature)?\b|otp|nonce)
+      - patterns:
+          - pattern-either:
+              - pattern: Digest::$ALGO.$FN($VALUE, ...)
+              - pattern: OpenSSL::Digest::$ALGO.$FN($VALUE, ...)
+          - metavariable-regex:
+              metavariable: $ALGO
+              regex: ^(SHA256|SHA384|SHA512|RMD160|SHA2)$
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(hexdigest|digest|base64digest)$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: (?i).*(pass(word|wd)?\b|passwd|pwd\b)
+      - patterns:
+          - pattern: OpenSSL::Digest.new($ALGO)
+          - metavariable-regex:
+              metavariable: $ALGO
+              regex: (?i)^["'](md4|md5|sha1)["']$
+
+  - id: relacel.ruby.hardcoded-credentials.assigned-secret
+    languages: [ruby]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment (ENV.fetch without a default) or Rails credentials.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = "$VALUE"
+              - pattern: '{..., $NAME: "$VALUE", ...}'
+              - pattern: '$F(..., $NAME: "$VALUE", ...)'
+              - pattern: '{..., "$NAME" => "$VALUE", ...}'
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^([@$]{0,2}|[\w.]*\.)([a-z0-9]*_?)?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|secret_?key_?base|private_?key|auth_?token|client_?secret):?$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|change-me|example|placeholder|password|secret|xxx+|\*+|<.*>|\$\{.*\}|%\{.*\}|your[-_ ].*)$).{6,}$
+      - patterns:
+          - pattern-either:
+              - pattern: ENV.fetch($KEY, "$VALUE")
+              - pattern: ENV[$KEY] || "$VALUE"
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^["'].*(password|passwd|secret|api_?key|access_?key|private_?key|token)["']$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|change-me|example|placeholder|password|secret|xxx+|\*+|<.*>)$).{6,}$
+
+  - id: relacel.ruby.insecure-randomness.weak-random-for-secret
+    languages: [ruby]
+    severity: WARNING
+    message: rand, Random and Array#sample/shuffle are predictable, so a token made from them can be guessed. Use SecureRandom (SecureRandom.hex, SecureRandom.urlsafe_base64, SecureRandom.random_number).
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: $NAME = $RHS
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|nonce|salt|otp|passw|csrf|api_?key|reset|verif|activation|session_?id)
+      - metavariable-pattern:
+          metavariable: $RHS
+          patterns:
+            - pattern-either:
+                - pattern: rand(...)
+                - pattern: Kernel.rand(...)
+                - pattern: Random.rand(...)
+                - pattern: Random.new(...)
+                - pattern: $ARR.sample(...)
+                - pattern: $ARR.shuffle(...)
+            - pattern-not: '$ARR.sample(..., random: SecureRandom, ...)'
+            - pattern-not: '$ARR.shuffle(..., random: SecureRandom, ...)'
+
+  - id: relacel.ruby.open-redirect.request-data-in-redirect
+    languages: [ruby]
+    severity: WARNING
+    message: The response redirects to an address taken from the request. Redirect only to paths on this site (url_from, or a route helper), or check the host against an allowlist; never pass allow_other_host with request data.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: redirect_to($URL, ...)
+              - pattern: redirect($URL, ...)
+              - pattern: 'redirect_back(..., fallback_location: $URL, ...)'
+          # A fixed path on this site, or a fixed host, with only the rest from input does not leave the site.
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!["'](/[^/\\]|https?://[\w.-]+(:\d+)?/))
+          - focus-metavariable: $URL
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: url_from(...)
+          - patterns:
+              - pattern: $HELPER(...)
+              - metavariable-regex:
+                  metavariable: $HELPER
+                  regex: ^\w+_(path|url)$
+
+  - id: relacel.ruby.xxe.entity-expansion-enabled
+    languages: [ruby]
+    severity: ERROR
+    message: The XML parser is set to substitute entities or load external DTDs (noent, dtdload), so a document can read local files or reach internal hosts. Parse with the default options (and nonet).
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $CONFIG.noent
+      - pattern: $CONFIG.dtdload
+      - pattern: Nokogiri::XML::ParseOptions::NOENT
+      - pattern: Nokogiri::XML::ParseOptions::DTDLOAD
+      - pattern: LibXML::XML::Parser::Options::NOENT
+      - pattern: XML::Parser::Options::NOENT
+      - pattern: LibXML::XML.default_substitute_entities = true
+      - pattern: XML.default_substitute_entities = true
+      - pattern: LibXML::XML.default_load_external_dtd = true
+
+  - id: relacel.ruby.code-injection.eval-dynamic-string
+    languages: [ruby]
+    severity: ERROR
+    message: Text built at run time is evaluated as Ruby code. Use a block, define_method or a lookup table instead of eval.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE, ...)
+          - pattern: Kernel.eval($CODE, ...)
+          - pattern: $B.eval($CODE, ...)
+          - pattern: instance_eval($CODE, ...)
+          - pattern: $OBJ.instance_eval($CODE, ...)
+          - pattern: class_eval($CODE, ...)
+          - pattern: $OBJ.class_eval($CODE, ...)
+          - pattern: module_eval($CODE, ...)
+          - pattern: $OBJ.module_eval($CODE, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: $B.eval("...", ...)
+      - pattern-not: instance_eval("...", ...)
+      - pattern-not: $OBJ.instance_eval("...", ...)
+      - pattern-not: class_eval("...", ...)
+      - pattern-not: $OBJ.class_eval("...", ...)
+      - pattern-not: module_eval("...", ...)
+      - pattern-not: $OBJ.module_eval("...", ...)
+
+  - id: relacel.ruby.code-injection.request-data-chooses-method
+    languages: [ruby]
+    severity: ERROR
+    message: The request chooses which method is called or which class is loaded (send, public_send, constantize, const_get), so a visitor can call methods such as system or destroy. Map the value to a fixed list of allowed names first.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-470"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $OBJ.send($NAME, ...)
+              - pattern: $OBJ.public_send($NAME, ...)
+              - pattern: $OBJ.__send__($NAME, ...)
+              - pattern: $OBJ.try($NAME, ...)
+              - pattern: $OBJ.method($NAME)
+              - pattern: $MOD.const_get($NAME, ...)
+              - pattern: $NAME.constantize
+              - pattern: $NAME.safe_constantize
+          - focus-metavariable: $NAME
+    pattern-sanitizers:
+      - pattern: '$LIST.include?($X) ? $X : $DEFAULT'
+
+  - id: relacel.ruby.template-injection.request-data-as-template
+    languages: [ruby]
+    severity: ERROR
+    message: Request data is compiled as an ERB or Haml template, so a visitor can run Ruby on the server. Render a fixed template and pass the value in as a local.
+    metadata: {relacel-class: template-injection, relacel-severity: critical, cwe: ["CWE-1336", "CWE-94"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params
+          - pattern: cookies
+          - pattern: request.params
+          - pattern: request.query_parameters
+          - pattern: request.request_parameters
+          - pattern: request.query_string
+          - pattern: request.raw_post
+          - pattern: request.body
+          - pattern: request.headers
+          - pattern: request.referer
+          - pattern: request.referrer
+          - patterns:
+              - pattern: request.env[$K]
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: ^["'](HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: 'render(..., inline: $TEMPLATE, ...)'
+              - pattern: ERB.new($TEMPLATE, ...)
+              - pattern: Erubi::Engine.new($TEMPLATE, ...)
+              - pattern: Haml::Engine.new($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+
+  - id: relacel.ruby.tls-verification-disabled.verify-none
+    languages: [ruby]
+    severity: ERROR
+    message: TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Keep OpenSSL::SSL::VERIFY_PEER (point to a CA file if needed).
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: OpenSSL::SSL::VERIFY_NONE
+      - pattern: 'HTTParty.$VERB(..., verify: false, ...)'
+      - pattern: '{..., ssl: {..., verify: false, ...}, ...}'
+      - pattern: '$F(..., ssl: {..., verify: false, ...}, ...)'
+      - pattern: '{..., verify_ssl: false, ...}'
+      - pattern: '$F(..., verify_ssl: false, ...)'
+      - pattern: '{..., ssl_verify_peer: false, ...}'
+      - pattern: '$F(..., ssl_verify_peer: false, ...)'
+      - pattern: '{..., ssl_verifypeer: false, ...}'
+      - pattern: '$F(..., ssl_verifypeer: false, ...)'
+
+  - id: relacel.ruby.mass-assignment.unfiltered-params
+    languages: [ruby]
+    severity: WARNING
+    message: Every request parameter is allowed through (permit! or to_unsafe_h), so a visitor can set attributes such as admin or role. List the allowed fields with params.require(...).permit(...).
+    metadata: {relacel-class: mass-assignment, relacel-severity: medium, cwe: ["CWE-915"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $PARAMS.permit!
+      - patterns:
+          - pattern: $MODEL.$WRITE(..., $PARAMS.to_unsafe_h, ...)
+          - metavariable-regex:
+              metavariable: $WRITE
+              regex: ^(new|create|create!|update|update!|assign_attributes|attributes=|update_attributes|insert|upsert|first_or_create|find_or_create_by)$
+
+  - id: relacel.ruby.csrf-disabled.forgery-protection-skipped
+    languages: [ruby]
+    severity: WARNING
+    message: CSRF protection is switched off for this controller, so another site can submit forms as a signed-in user. Keep protect_from_forgery on, and skip it only for token-authenticated API endpoints.
+    metadata: {relacel-class: csrf-disabled, relacel-severity: medium, cwe: ["CWE-352"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: skip_before_action :verify_authenticity_token
+      - pattern: 'skip_before_action :verify_authenticity_token, ...'
+      - pattern: skip_forgery_protection
+      - pattern: 'skip_forgery_protection(...)'
+      - pattern: $CONFIG.allow_forgery_protection = false

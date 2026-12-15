@@ -1,0 +1,22 @@
+{
+  "pack": "cpp",
+  "kind": "code",
+  "languages": ["c", "cpp"],
+  "classes": {
+    "sql-injection": ["relacel.cpp.sql-injection.built-query"],
+    "command-injection": ["relacel.cpp.command-injection.shell-command"],
+    "ldap-injection": ["relacel.cpp.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.cpp.xpath-injection.built-expression"],
+    "xss": ["relacel.cpp.xss.request-to-html"],
+    "path-traversal": ["relacel.cpp.path-traversal.request-path"],
+    "ssrf": ["relacel.cpp.ssrf.request-url"],
+    "deserialization": ["relacel.cpp.deserialization.untrusted-archive"],
+    "weak-crypto": ["relacel.cpp.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.cpp.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.cpp.hardcoded-credentials.assigned-secret"],
+    "insecure-randomness": ["relacel.cpp.insecure-randomness.rand-for-secret"],
+    "open-redirect": ["relacel.cpp.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.cpp.xxe.entity-expansion-enabled"],
+    "code-injection": ["relacel.cpp.code-injection.embedded-interpreter"]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "pack": "rust",
+  "kind": "code",
+  "languages": ["rust"],
+  "classes": {
+    "sql-injection": ["relacel.rust.sql-injection.format-query"],
+    "command-injection": ["relacel.rust.command-injection.shell-command", "relacel.rust.command-injection.request-program"],
+    "ldap-injection": ["relacel.rust.ldap-injection.format-filter"],
+    "xpath-injection": ["relacel.rust.xpath-injection.format-expression"],
+    "xss": ["relacel.rust.xss.html-response-from-request", "relacel.rust.xss.pre-escaped-markup", "relacel.rust.xss.template-autoescape-off"],
+    "path-traversal": ["relacel.rust.path-traversal.request-path"],
+    "ssrf": ["relacel.rust.ssrf.request-url"],
+    "deserialization": ["relacel.rust.deserialization.bincode-unbounded"],
+    "weak-crypto": ["relacel.rust.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.rust.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.rust.hardcoded-credentials.literal-secret"],
+    "insecure-randomness": ["relacel.rust.insecure-randomness.non-crypto-rng-for-secret"],
+    "open-redirect": ["relacel.rust.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.rust.xxe.libxml2-entity-options"],
+    "code-injection": ["relacel.rust.code-injection.script-eval-from-request"]
+  }
+}

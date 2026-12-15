@@ -1,0 +1,651 @@
+# Relacel rule pack: C and C++. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.cpp.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.cpp.sql-injection.built-query
+    languages: [c, cpp]
+    severity: ERROR
+    message: A SQL statement is built with sprintf, a %s format or string concatenation and then run. Prepare the statement with ? placeholders and bind the values (sqlite3_bind_*, PQexecParams, prepared statements).
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: sprintf($BUF, $FMT, ...)
+              - pattern: snprintf($BUF, $N, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?is)^".*\b(select|insert|update|delete|replace|drop|create|alter|pragma)\b.*%s
+          - focus-metavariable: $BUF
+      - patterns:
+          - pattern-either:
+              - pattern: sqlite3_mprintf($FMT, ...)
+              - pattern: g_strdup_printf($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?is)^".*\b(select|insert|update|delete|replace|drop|create|alter|pragma)\b.*%s
+      - patterns:
+          - pattern: $A + $B
+          - metavariable-regex:
+              metavariable: $A
+              regex: (?is).*"[^"]*\b(select|insert|update|delete|replace|drop|create|alter|pragma)\b
+          - pattern-not: $A + "..."
+          - pattern-not: $A + std::to_string(...)
+          - pattern-not: $A + $T.quote(...)
+          - pattern-not: $A + $T.esc(...)
+    pattern-propagators:
+      - pattern: strcat($TO, $FROM)
+        from: $FROM
+        to: $TO
+      - pattern: strncat($TO, $FROM, $N)
+        from: $FROM
+        to: $TO
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: sqlite3_exec($DB, $SQL, ...)
+              - pattern: sqlite3_prepare($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v2($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v3($DB, $SQL, ...)
+              - pattern: mysql_query($DB, $SQL)
+              - pattern: mysql_real_query($DB, $SQL, ...)
+              - pattern: PQexec($DB, $SQL)
+              - pattern: PQsendQuery($DB, $SQL)
+              - pattern: $T.exec($SQL, ...)
+              - pattern: $T.exec0($SQL, ...)
+              - pattern: $T.exec1($SQL, ...)
+              - pattern: $S->executeQuery($SQL)
+              - pattern: $S->executeUpdate($SQL)
+              - pattern: $S->execute($SQL)
+          - focus-metavariable: $SQL
+
+  - id: relacel.cpp.command-injection.shell-command
+    languages: [c, cpp]
+    severity: ERROR
+    message: system or popen runs a command built at run time through the shell, so ; | and $() in a value run their own commands. Run the program with execv or posix_spawn and an argument array.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: system($CMD)
+              - pattern: std::system($CMD)
+              - pattern: popen($CMD, ...)
+              - pattern: _popen($CMD, ...)
+          - pattern-not: system("...")
+          - pattern-not: std::system("...")
+          - pattern-not: system(NULL)
+          - pattern-not: popen("...", ...)
+          - pattern-not: _popen("...", ...)
+      - patterns:
+          - pattern-either:
+              - pattern: execl($SH, $ARG0, "-c", $CMD, ...)
+              - pattern: execlp($SH, $ARG0, "-c", $CMD, ...)
+          - pattern-not: execl($SH, $ARG0, "-c", "...", ...)
+          - pattern-not: execlp($SH, $ARG0, "-c", "...", ...)
+
+  - id: relacel.cpp.ldap-injection.built-filter
+    languages: [c, cpp]
+    severity: ERROR
+    message: An LDAP search filter is built with a %s format or concatenation. Escape each value first (ldap_bv2escaped_filter_value) and build the filter from the escaped value.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: sprintf($BUF, $FMT, ...)
+              - pattern: snprintf($BUF, $N, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?s)^".*%s
+          - pattern-not: sprintf($BUF, $FMT, ..., $E.bv_val, ...)
+          - pattern-not: snprintf($BUF, $N, $FMT, ..., $E.bv_val, ...)
+          - pattern-not: snprintf($BUF, $N, $FMT, ..., $E->bv_val, ...)
+          - focus-metavariable: $BUF
+      - patterns:
+          - pattern: '"$S" + $X'
+          - pattern-not: '"$S" + "..."'
+          - pattern-not: '"$S" + $E.bv_val'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: ldap_search_ext_s($LD, $BASE, $SCOPE, $FILTER, ...)
+              - pattern: ldap_search_ext($LD, $BASE, $SCOPE, $FILTER, ...)
+              - pattern: ldap_search_s($LD, $BASE, $SCOPE, $FILTER, ...)
+              - pattern: ldap_search_st($LD, $BASE, $SCOPE, $FILTER, ...)
+              - pattern: ldap_search($LD, $BASE, $SCOPE, $FILTER, ...)
+          - focus-metavariable: $FILTER
+
+  - id: relacel.cpp.xpath-injection.built-expression
+    languages: [c, cpp]
+    severity: ERROR
+    message: An XPath expression is built with a %s format or concatenation. Check the value against a strict pattern, or use XPath variables (pugi::xpath_variable_set, xmlXPathRegisterVariable).
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: sprintf($BUF, $FMT, ...)
+              - pattern: snprintf($BUF, $N, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?s)^".*%s
+          - focus-metavariable: $BUF
+      - patterns:
+          - pattern: '"$S" + $X'
+          - pattern-not: '"$S" + "..."'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: xmlXPathEvalExpression($EXPR, ...)
+              - pattern: xmlXPathEval($EXPR, ...)
+              - pattern: xmlXPathCompile($EXPR)
+              - pattern: xmlXPathCtxtCompile($CTX, $EXPR)
+              - pattern: $NODE.select_nodes($EXPR, ...)
+              - pattern: $NODE.select_node($EXPR, ...)
+          - focus-metavariable: $EXPR
+      - pattern: new pugi::xpath_query(...)
+
+  - id: relacel.cpp.xss.request-to-html
+    languages: [c, cpp]
+    severity: ERROR
+    message: Request data is written into an HTML response without escaping, so markup in it runs as script in the visitor's browser. HTML-escape every value before it goes into the page.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: getenv($V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(QUERY_STRING|PATH_INFO|PATH_TRANSLATED|REQUEST_URI|HTTP_[A-Z_]+)"$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: mg_http_get_var($Q, $N, $BUF, $LEN)
+              - pattern: mg_get_var($D, $DLEN, $N, $BUF, $LEN)
+          - focus-metavariable: $BUF
+      - pattern-either:
+          - pattern: $REQ.get_param_value(...)
+          - pattern: $REQ.get_header_value(...)
+          - pattern: $REQ.url_params.get(...)
+          - pattern: $REQ->getParameter(...)
+          - pattern: $REQ->getHeader(...)
+    pattern-propagators:
+      - pattern: snprintf($TO, $N, $F, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+      - pattern: sprintf($TO, $F, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.set_content($BODY, $TYPE)
+              - pattern: $RES.set_content($BODY, $LEN, $TYPE)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"text/html.*"$
+          - focus-metavariable: $BODY
+      - pattern: $RESP->setBody(...)
+      - patterns:
+          - pattern-either:
+              - pattern: printf($FMT, ...)
+              - pattern: fprintf(stdout, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?i)^"(?!(status:[^"]*\\r?\\n)?location:)
+      - pattern: puts(...)
+      - pattern: fputs($S, stdout)
+      - patterns:
+          - pattern: mg_http_reply($C, $CODE, $HDRS, ...)
+          - metavariable-regex:
+              metavariable: $HDRS
+              regex: (?i)^".*text/html
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i).*(html_?escape|escape_?html|html_?encode|encode_?html|htmlspecialchars).*
+
+  - id: relacel.cpp.path-traversal.request-path
+    languages: [c, cpp]
+    severity: ERROR
+    message: A file is opened at a path built from request data, so ../ can reach any file. Keep only the file name (basename, path.filename()) and check the resolved path stays under the base folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: getenv($V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(QUERY_STRING|PATH_INFO|PATH_TRANSLATED|REQUEST_URI|HTTP_[A-Z_]+)"$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: mg_http_get_var($Q, $N, $BUF, $LEN)
+              - pattern: mg_get_var($D, $DLEN, $N, $BUF, $LEN)
+          - focus-metavariable: $BUF
+      - pattern-either:
+          - pattern: $REQ.get_param_value(...)
+          - pattern: $REQ.path_params.at(...)
+          - pattern: $REQ.matches[...]
+          - pattern: $REQ.url_params.get(...)
+          - pattern: $REQ->getParameter(...)
+    pattern-propagators:
+      - pattern: snprintf($TO, $N, $F, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+      - pattern: sprintf($TO, $F, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+      - pattern: strcat($TO, $FROM)
+        from: $FROM
+        to: $TO
+      - pattern: strncat($TO, $FROM, $N)
+        from: $FROM
+        to: $TO
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fopen($P, ...)
+              - pattern: freopen($P, ...)
+              - pattern: open($P, ...)
+              - pattern: creat($P, ...)
+              - pattern: unlink($P)
+              - pattern: remove($P)
+              - pattern: opendir($P)
+              - pattern: openat($D, $P, ...)
+              - pattern: std::filesystem::remove($P, ...)
+              - pattern: std::filesystem::remove_all($P, ...)
+              - pattern: mg_http_serve_file($C, $HM, $P, ...)
+          - focus-metavariable: $P
+      - pattern: new std::ifstream(...)
+      - pattern: new std::ofstream(...)
+      - pattern: new std::fstream(...)
+      - patterns:
+          - pattern: $STREAM.open($P, ...)
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern: basename(...)
+      - pattern: $P.filename()
+
+  - id: relacel.cpp.ssrf.request-url
+    languages: [c, cpp]
+    severity: ERROR
+    message: An outbound request goes to an address taken from request data. Check the scheme and host against an allowlist before connecting.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: getenv($V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(QUERY_STRING|PATH_INFO|REQUEST_URI|HTTP_[A-Z_]+)"$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: mg_http_get_var($Q, $N, $BUF, $LEN)
+              - pattern: mg_get_var($D, $DLEN, $N, $BUF, $LEN)
+          - focus-metavariable: $BUF
+      - pattern-either:
+          - pattern: $REQ.get_param_value(...)
+          - pattern: $REQ.url_params.get(...)
+          - pattern: $REQ->getParameter(...)
+    pattern-propagators:
+      - pattern: snprintf($TO, $N, $F, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: curl_easy_setopt($C, CURLOPT_URL, $U)
+              - pattern: curl_url_set($H, CURLUPART_URL, $U, ...)
+              - pattern: mg_http_connect($MGR, $U, ...)
+          - focus-metavariable: $U
+      - pattern: new httplib::Client(...)
+      - pattern: cpr::Get(...)
+      - pattern: cpr::Post(...)
+
+  - id: relacel.cpp.deserialization.untrusted-archive
+    languages: [cpp]
+    severity: ERROR
+    message: A Boost.Serialization archive is read from the request body. Boost archives trust their input and can build object graphs and pointers an attacker chooses; parse a plain format (JSON, protobuf) with validation instead.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              std::istringstream $S($REQ.body);
+              ...
+          - pattern-inside: |
+              std::stringstream $S($REQ.body);
+              ...
+          - pattern-inside: |
+              std::istringstream $S($REQ.body());
+              ...
+          - pattern-inside: |
+              std::stringstream $S($REQ.body());
+              ...
+          - pattern-inside: |
+              std::istringstream $S(std::string($REQ->getBody()));
+              ...
+          - pattern-inside: |
+              std::istringstream $S($REQ->bodyAsString());
+              ...
+      - pattern: boost::archive::$ARCH $IA(...);
+      - metavariable-regex:
+          metavariable: $ARCH
+          regex: ^(text|binary|xml|polymorphic_text|polymorphic_binary|polymorphic_xml)_w?iarchive$
+
+  - id: relacel.cpp.weak-crypto.broken-cipher
+    languages: [c, cpp]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish, CAST5, IDEA and ECB mode are broken or weak. Use AES-GCM or ChaCha20-Poly1305 (EVP_aes_256_gcm, EVP_chacha20_poly1305).
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(EVP_des_\w+|EVP_rc4(_\w+)?|EVP_rc2_\w+|EVP_bf_\w+|EVP_cast5_\w+|EVP_idea_\w+|EVP_aes_(128|192|256)_ecb|EVP_camellia_(128|192|256)_ecb|EVP_aria_(128|192|256)_ecb|DES_set_key\w*|DES_ecb_encrypt|DES_ecb3_encrypt|DES_ncbc_encrypt|DES_ede3_cbc_encrypt|RC4_set_key|BF_set_key|AES_ecb_encrypt|mbedtls_des_setkey_\w+|mbedtls_des3_set\w+|mbedtls_arc4_setup|mbedtls_aes_crypt_ecb)$
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_get_cipherbyname($NAME)
+              - pattern: EVP_CIPHER_fetch($LIB, $NAME, ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^"(des|rc2|rc4|bf|blowfish|cast|idea|.*-ecb)
+      - pattern: CryptoPP::ECB_Mode<$C>::Encryption $E;
+      - pattern: CryptoPP::ECB_Mode<$C>::Decryption $E;
+
+  - id: relacel.cpp.weak-hash.md5-sha1
+    languages: [c, cpp]
+    severity: WARNING
+    message: MD5, MD4 and SHA-1 are broken for security. Use SHA-256 or better, and a password hash (Argon2, scrypt, bcrypt or PBKDF2 with many rounds) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $F(...)
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(MD4|MD5|SHA1|MD4_Init|MD5_Init|SHA1_Init|EVP_md4|EVP_md5|EVP_sha1|EVP_md5_sha1|mbedtls_md5|mbedtls_md5_starts|mbedtls_sha1|mbedtls_sha1_starts)$
+          - patterns:
+              - pattern-either:
+                  - pattern: EVP_get_digestbyname($NAME)
+                  - pattern: EVP_MD_fetch($LIB, $NAME, ...)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^"(md4|md5|sha1|sha-1)"$
+      - pattern-not-inside: HMAC(...)
+      - pattern-not-inside: HMAC_Init_ex(...)
+
+  - id: relacel.cpp.hardcoded-credentials.assigned-secret
+    languages: [c, cpp]
+    severity: ERROR
+    message: A password, secret or key is written into the code, where anyone with the binary can read it. Read it from the environment, a config file outside the source tree, or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $NAME = "$VALUE"
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^(.*[_.>])?.*(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|access_?token|client_?secret)$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|change-me|example|placeholder|xxx+|\*+|<.*>|\$\{.*\})$)(?![A-Za-z_.-]*(?i:pass|secret|token|key)[A-Za-z_.-]*$).{6,}$
+      - pattern-regex: (?m)^[ \t]*#[ \t]*define[ \t]+\w*(?i:PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|AUTH_?TOKEN)[ \t]+"(?![A-Z0-9_]+")(?![A-Za-z_.-]*(?i:pass|secret|token|key)[A-Za-z_.-]*")[^"\s]{6,}"
+      - patterns:
+          - pattern-either:
+              - pattern: mysql_real_connect($C, $HOST, $USER, "$VALUE", ...)
+              - pattern: ldap_simple_bind_s($LD, $DN, "$VALUE")
+              - pattern: curl_easy_setopt($CURL, CURLOPT_PASSWORD, "$VALUE")
+              - pattern: curl_easy_setopt($CURL, CURLOPT_USERPWD, "$VALUE")
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|example|placeholder|xxx+|\*+)$).{4,}$
+
+  - id: relacel.cpp.insecure-randomness.rand-for-secret
+    languages: [c, cpp]
+    severity: WARNING
+    message: rand, random, drand48 and the standard engines such as std::mt19937 are predictable. Use getrandom, arc4random_buf, RAND_bytes or BCryptGenRandom for tokens, codes and keys.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: $NAME = $EXPR
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^(?:.*(?i:token|secret|password|passwd|nonce|salt|session).*|(?:|.*[^A-Za-z])(?:key|pin|otp|Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?|.*[a-z0-9](?:Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?)$'
+          - metavariable-pattern:
+              metavariable: $EXPR
+              pattern-either:
+                - pattern: rand()
+                - pattern: std::rand()
+                - pattern: random()
+                - pattern: rand_r(...)
+                - pattern: drand48()
+                - pattern: lrand48()
+                - pattern: mrand48()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  std::mt19937 $GEN(...);
+                  ...
+              - pattern-inside: |
+                  std::mt19937_64 $GEN(...);
+                  ...
+              - pattern-inside: |
+                  std::default_random_engine $GEN(...);
+                  ...
+              - pattern-inside: |
+                  std::minstd_rand $GEN(...);
+                  ...
+          - pattern: $NAME = $EXPR
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^(?:.*(?i:token|secret|password|passwd|nonce|salt|session).*|(?:|.*[^A-Za-z])(?:key|pin|otp|Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?|.*[a-z0-9](?:Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?)$'
+          - metavariable-pattern:
+              metavariable: $EXPR
+              pattern-either:
+                - pattern: $DIST($GEN)
+                - pattern: $GEN()
+
+  - id: relacel.cpp.open-redirect.redirect-to-request
+    languages: [c, cpp]
+    severity: WARNING
+    message: The response redirects to an address taken from request data. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: getenv($V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(QUERY_STRING|PATH_INFO|REQUEST_URI|HTTP_[A-Z_]+)"$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: mg_http_get_var($Q, $N, $BUF, $LEN)
+              - pattern: mg_get_var($D, $DLEN, $N, $BUF, $LEN)
+          - focus-metavariable: $BUF
+      - pattern-either:
+          - pattern: $REQ.get_param_value(...)
+          - pattern: $REQ.url_params.get(...)
+          - pattern: $REQ->getParameter(...)
+    pattern-sinks:
+      - pattern: $RES.set_redirect(...)
+      - pattern: $RES.redirect(...)
+      - pattern: $T::newRedirectionResponse(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.set_header($H, $U)
+              - pattern: $RESP->addHeader($H, $U)
+          - metavariable-regex:
+              metavariable: $H
+              regex: (?i)^"location"$
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - pattern: printf($FMT, ...)
+              - pattern: fprintf(stdout, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?i)^"(status:[^"]*\\r?\\n)?location:\s*%s
+
+  - id: relacel.cpp.xxe.entity-expansion-enabled
+    languages: [c, cpp]
+    severity: ERROR
+    message: libxml2 is told to substitute entities or load external DTDs (XML_PARSE_NOENT, XML_PARSE_DTDLOAD), which lets a document read local files or reach internal hosts. Leave those options off.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: xmlReadMemory(..., $OPTS)
+              - pattern: xmlReadFile(..., $OPTS)
+              - pattern: xmlReadDoc(..., $OPTS)
+              - pattern: xmlReadFd(..., $OPTS)
+              - pattern: xmlReadIO(..., $OPTS)
+              - pattern: xmlCtxtReadMemory(..., $OPTS)
+              - pattern: xmlCtxtReadFile(..., $OPTS)
+              - pattern: xmlCtxtReadDoc(..., $OPTS)
+              - pattern: xmlCtxtReadFd(..., $OPTS)
+              - pattern: xmlCtxtUseOptions($CTX, $OPTS)
+              - pattern: htmlReadMemory(..., $OPTS)
+          - metavariable-regex:
+              metavariable: $OPTS
+              regex: .*\bXML_PARSE_(NOENT|DTDLOAD)\b
+      - pattern: xmlSubstituteEntitiesDefault(1)
+      - pattern: xmlLoadExtDtdDefaultValue = 1
+
+  - id: relacel.cpp.code-injection.embedded-interpreter
+    languages: [c, cpp]
+    severity: ERROR
+    message: Text built at run time is run by an embedded interpreter (Lua, Python, JavaScript), which runs any code it contains. Keep the script constant and pass values in as variables or function arguments.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: sprintf($BUF, $FMT, ...)
+              - pattern: snprintf($BUF, $N, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: (?s)^".*%s
+          - focus-metavariable: $BUF
+      - patterns:
+          - pattern: '"$S" + $X'
+          - pattern-not: '"$S" + "..."'
+      - patterns:
+          - pattern: getenv($V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(QUERY_STRING|PATH_INFO|REQUEST_URI|HTTP_[A-Z_]+)"$
+      - pattern-either:
+          - pattern: $REQ.get_param_value(...)
+          - pattern: $REQ.url_params.get(...)
+          - pattern: $REQ->getParameter(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: luaL_dostring($L, $CODE)
+              - pattern: luaL_loadstring($L, $CODE)
+              - pattern: luaL_loadbuffer($L, $CODE, ...)
+              - pattern: luaL_loadbufferx($L, $CODE, ...)
+              - pattern: PyRun_SimpleString($CODE)
+              - pattern: PyRun_SimpleStringFlags($CODE, ...)
+              - pattern: PyRun_String($CODE, ...)
+              - pattern: JS_Eval($CTX, $CODE, ...)
+              - pattern: duk_eval_string($CTX, $CODE)
+              - pattern: duk_peval_string($CTX, $CODE)
+          - focus-metavariable: $CODE
+
+  - id: relacel.cpp.memory-safety.gets
+    languages: [c, cpp]
+    severity: ERROR
+    message: gets cannot limit how much it reads, so any long line overflows the buffer. Use fgets with the buffer size.
+    metadata: {relacel-class: memory-safety, relacel-severity: critical, cwe: ["CWE-242", "CWE-120"], owasp: ["A06:2021"], confidence: high, source: relacel}
+    pattern: gets(...)
+
+  - id: relacel.cpp.memory-safety.unbounded-copy
+    languages: [c, cpp]
+    severity: WARNING
+    message: strcpy and strcat copy until the source ends, whatever the size of the destination. Use snprintf, strlcpy/strlcat, or a std::string.
+    metadata: {relacel-class: memory-safety, relacel-severity: high, cwe: ["CWE-120"], owasp: ["A06:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: strcpy($DST, $SRC)
+          - pattern: strcat($DST, $SRC)
+          - pattern: wcscpy($DST, $SRC)
+          - pattern: wcscat($DST, $SRC)
+          - pattern: lstrcpyA($DST, $SRC)
+          - pattern: lstrcatA($DST, $SRC)
+      - metavariable-pattern:
+          metavariable: $SRC
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.cpp.memory-safety.unbounded-format-write
+    languages: [c, cpp]
+    severity: WARNING
+    message: A %s with no precision writes (sprintf) or reads (scanf) a string of any length into a fixed buffer. Use snprintf with the buffer size, or give scanf a width such as %63s.
+    metadata: {relacel-class: memory-safety, relacel-severity: high, cwe: ["CWE-120", "CWE-787"], owasp: ["A06:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: sprintf($BUF, $FMT, ...)
+              - pattern: vsprintf($BUF, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '^".*%[-+ #0]*\d*s'
+      - patterns:
+          - pattern-either:
+              - pattern: scanf($FMT, ...)
+              - pattern: sscanf($SRC, $FMT, ...)
+              - pattern: fscanf($FP, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^".*%(s|\[)
+
+  - id: relacel.cpp.format-string.variable-format
+    languages: [c, cpp]
+    severity: ERROR
+    message: A string that is not a constant is used as the format, so %n and %s in it write and read memory. Pass it as an argument, as in printf("%s", text).
+    metadata: {relacel-class: format-string, relacel-severity: high, cwe: ["CWE-134"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: printf($FMT)
+          - pattern: fprintf($FP, $FMT)
+          - pattern: dprintf($FD, $FMT)
+          - pattern: sprintf($BUF, $FMT)
+          - pattern: snprintf($BUF, $N, $FMT)
+          - pattern: syslog($PRI, $FMT)
+          - pattern: wprintf($FMT)
+      - metavariable-pattern:
+          metavariable: $FMT
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: _(...)
+            - pattern-not: gettext(...)
+
+  - id: relacel.cpp.tls-verification-disabled.verify-off
+    languages: [c, cpp]
+    severity: ERROR
+    message: TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Leave peer and host verification on and point the client at the right CA bundle.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: curl_easy_setopt($C, $OPT, $V)
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^(CURLOPT_SSL_VERIFYPEER|CURLOPT_SSL_VERIFYHOST|CURLOPT_PROXY_SSL_VERIFYPEER|CURLOPT_PROXY_SSL_VERIFYHOST)$
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(0|0L|false|FALSE|\(long\)\s*0)$
+      - pattern: SSL_CTX_set_verify($CTX, SSL_VERIFY_NONE, ...)
+      - pattern: SSL_set_verify($SSL, SSL_VERIFY_NONE, ...)
+      - pattern: mbedtls_ssl_conf_authmode($CONF, MBEDTLS_SSL_VERIFY_NONE)
+      - pattern: $CTX.set_verify_mode(boost::asio::ssl::verify_none)
+      - pattern: $CTX.set_verify_mode(asio::ssl::verify_none)
+      - pattern: $CLI.enable_server_certificate_verification(false)

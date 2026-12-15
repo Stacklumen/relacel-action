@@ -1,0 +1,16 @@
+{
+  "pack": "kubernetes",
+  "kind": "iac",
+  "languages": ["yaml"],
+  "classes": {
+    "hardcoded-credentials": ["relacel.kubernetes.hardcoded-credentials.env-literal-secret", "relacel.kubernetes.hardcoded-credentials.secret-manifest-values"],
+    "iac-public-access": ["relacel.kubernetes.iac-public-access.anonymous-binding"],
+    "iac-open-ingress": ["relacel.kubernetes.iac-open-ingress.load-balancer-open", "relacel.kubernetes.iac-open-ingress.network-policy-allow-all"],
+    "iac-encryption-disabled": ["relacel.kubernetes.iac-encryption-disabled.storage-class-unencrypted"],
+    "iac-privileged": ["relacel.kubernetes.iac-privileged.privileged-container", "relacel.kubernetes.iac-privileged.privilege-escalation"],
+    "iac-root-user": ["relacel.kubernetes.iac-root-user.run-as-root"],
+    "iac-insecure-transport": ["relacel.kubernetes.iac-insecure-transport.ingress-without-tls"],
+    "iac-logging-disabled": "n/a: audit and container logging are configured on the cluster itself (API server audit policy, node log agents, managed-cluster settings), not in workload manifests, so there is no manifest setting to check.",
+    "iac-unpinned-image": ["relacel.kubernetes.iac-unpinned-image.untagged-or-latest"]
+  }
+}

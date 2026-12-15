@@ -1,0 +1,26 @@
+# This repository's own checks: the Action's tests, and every rule pack proved
+# on its fixtures with the pinned code engine (installed by the Action's own
+# verified installer).
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the code engine (pinned, verified)
+        run: echo "OPENGREP=$(node scripts/install-engine.mjs opengrep)" >> "$GITHUB_ENV"
+      - name: Install the dependency engine (pinned, verified)
+        run: echo "OSV_SCANNER=$(node scripts/install-engine.mjs osv-scanner)" >> "$GITHUB_ENV"
+      - run: npm test

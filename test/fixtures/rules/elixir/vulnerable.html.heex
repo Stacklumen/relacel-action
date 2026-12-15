@@ -1,0 +1,7 @@
+<section class="profile">
+  <h1><%= @user.name %></h1>
+  <!-- ruleid: relacel.elixir.xss.raw-in-template -->
+  <div class="bio"><%= raw @user.bio %></div>
+  <!-- ruleid: relacel.elixir.xss.raw-in-template -->
+  <p class="note">{raw(@note)}</p>
+</section>

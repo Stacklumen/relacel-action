@@ -1,0 +1,656 @@
+# Relacel rule pack: Scala. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.scala.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.scala.sql-injection.built-query
+    languages: [scala]
+    severity: ERROR
+    message: A SQL query is built from an interpolated or concatenated string and then run. Use a PreparedStatement with ? placeholders, or the library's binding interpolator (Slick sql with bound values, Doobie fr, Anorm SQL with on()).
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $S.executeQuery($Q)
+              - pattern: $S.executeUpdate($Q)
+              - pattern: $S.executeLargeUpdate($Q)
+              - pattern: $S.execute($Q)
+              - pattern: $S.addBatch($Q)
+              - pattern: $C.prepareStatement($Q, ...)
+              - pattern: $C.prepareCall($Q, ...)
+              - pattern: $EM.createNativeQuery($Q, ...)
+              - pattern: $EM.createQuery($Q, ...)
+              - pattern: SQL($Q)
+              - pattern: anorm.SQL($Q)
+              - pattern: Fragment.const($Q)
+              - pattern: Fragment.const0($Q)
+              - pattern: $SPARK.sql($Q)
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $Q
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+      - patterns:
+          - pattern-inside: |
+              val $Q = $BUILT
+              ...
+          - pattern-either:
+              - pattern: $S.executeQuery($Q)
+              - pattern: $S.executeUpdate($Q)
+              - pattern: $S.executeLargeUpdate($Q)
+              - pattern: $S.execute($Q)
+              - pattern: $S.addBatch($Q)
+              - pattern: $C.prepareStatement($Q, ...)
+              - pattern: $C.prepareCall($Q, ...)
+              - pattern: $EM.createNativeQuery($Q, ...)
+              - pattern: $EM.createQuery($Q, ...)
+              - pattern: SQL($Q)
+              - pattern: anorm.SQL($Q)
+              - pattern: Fragment.const($Q)
+              - pattern: Fragment.const0($Q)
+              - pattern: $SPARK.sql($Q)
+          - metavariable-regex:
+              metavariable: $BUILT
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $BUILT
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+
+  - id: relacel.scala.sql-injection.literal-splice
+    languages: [scala]
+    severity: ERROR
+    message: The #$ splice pastes a value into the SQL text instead of binding it. Interpolate with a plain dollar sign so the value is bound, and pick table or column names from a fixed list.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: sql"..."
+          - pattern: sqlu"..."
+          - pattern: tsql"..."
+          - pattern: infix"..."
+      - pattern-regex: '#\$'
+
+  - id: relacel.scala.command-injection.built-command-line
+    languages: [scala]
+    severity: ERROR
+    message: A command line is built from an interpolated or concatenated string and run, so a value can add arguments or, through a shell, whole commands. Pass a Seq of separate arguments to Process.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Runtime.getRuntime.exec($CMD, ...)
+              - pattern: Runtime.getRuntime().exec($CMD, ...)
+              - pattern: Process($CMD, ...)
+              - pattern: sys.process.Process($CMD, ...)
+              - pattern: scala.sys.process.Process($CMD, ...)
+              - pattern: $CMD.!
+              - pattern: $CMD.!!
+              - pattern: $CMD.lazyLines
+              - pattern: new ProcessBuilder($CMD)
+          - metavariable-regex:
+              metavariable: $CMD
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $CMD
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+      - patterns:
+          - pattern-inside: |
+              val $CMD = $BUILT
+              ...
+          - pattern-either:
+              - pattern: Runtime.getRuntime.exec($CMD, ...)
+              - pattern: Runtime.getRuntime().exec($CMD, ...)
+              - pattern: Process($CMD, ...)
+              - pattern: sys.process.Process($CMD, ...)
+              - pattern: $CMD.!
+              - pattern: $CMD.!!
+              - pattern: $CMD.lazyLines
+          - metavariable-regex:
+              metavariable: $BUILT
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $BUILT
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+
+  - id: relacel.scala.command-injection.shell-wrapper
+    languages: [scala]
+    severity: ERROR
+    message: A shell (sh -c, cmd /C) is given a command string that is not constant, so any value inside it can add commands. Run the program directly with a Seq of arguments and no shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: Seq($SH, $FLAG, $X)
+          - pattern: List($SH, $FLAG, $X)
+          - pattern: Array($SH, $FLAG, $X)
+          - pattern: new ProcessBuilder($SH, $FLAG, $X)
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^"(sh|bash|zsh|dash|/bin/sh|/bin/bash|/usr/bin/bash|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+      - metavariable-regex:
+          metavariable: $FLAG
+          regex: ^"(-c|/C|/c|-Command|-command)"$
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.scala.ldap-injection.built-filter
+    languages: [scala]
+    severity: ERROR
+    message: An LDAP search filter is built from an interpolated or concatenated string. Use JNDI's search(name, "(uid={0})", Array(value), controls) or UnboundID's Filter.createEqualityFilter so values are escaped.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.search($BASE, $FILTER, $CONTROLS)
+              - pattern: $CONN.search($BASE, $SCOPE, $FILTER, ...)
+              - pattern: new SearchRequest($BASE, $SCOPE, $FILTER, ...)
+              - pattern: Filter.create($FILTER)
+          - metavariable-regex:
+              metavariable: $FILTER
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $FILTER
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+      - patterns:
+          - pattern-inside: |
+              val $FILTER = $BUILT
+              ...
+          - pattern-either:
+              - pattern: $CTX.search($BASE, $FILTER, $CONTROLS)
+              - pattern: $CONN.search($BASE, $SCOPE, $FILTER, ...)
+              - pattern: new SearchRequest($BASE, $SCOPE, $FILTER, ...)
+              - pattern: Filter.create($FILTER)
+          - metavariable-regex:
+              metavariable: $BUILT
+              regex: ^[sf]?"
+          - metavariable-pattern:
+              metavariable: $BUILT
+              pattern-either:
+                - patterns:
+                    - pattern: $A + $B
+                    - pattern-not: '"..." + "..."'
+                - patterns:
+                    - pattern-either:
+                        - pattern: s"..."
+                        - pattern: f"..."
+                    - pattern-regex: \$
+                - pattern: '"...".format(...)'
+
+  - id: relacel.scala.xpath-injection.built-expression
+    languages: [scala]
+    severity: ERROR
+    message: An XPath expression is built from an interpolated or concatenated string. Use a constant expression with XPath variables and supply the values through an XPathVariableResolver.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $XP.compile($EXPR)
+          - pattern: $XP.evaluate($EXPR, ...)
+      - metavariable-regex:
+          metavariable: $XP
+          regex: (?i).*xpath.*
+      - metavariable-regex:
+          metavariable: $EXPR
+          regex: ^[sf]?"
+      - metavariable-pattern:
+          metavariable: $EXPR
+          pattern-either:
+            - patterns:
+                - pattern: $A + $B
+                - pattern-not: '"..." + "..."'
+            - patterns:
+                - pattern-either:
+                    - pattern: s"..."
+                    - pattern: f"..."
+                - pattern-regex: \$
+            - pattern: '"...".format(...)'
+
+  - id: relacel.scala.xss.html-from-request
+    languages: [scala]
+    severity: ERROR
+    message: Request data is written into an HTML response without escaping. Render it through a Twirl template with normal @value output, or escape it with HtmlFormat.escape first.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.getQueryString(...)
+          - pattern: $REQ.queryString
+          - pattern: $REQ.body.asFormUrlEncoded
+          - pattern: $REQ.body.asJson
+          - pattern: $REQ.body.asText
+          - pattern: $REQ.getParameter(...)
+          - pattern: $FORM.bindFromRequest(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: parameter(...) { $P => ... }
+              - pattern-inside: parameters(...) { $P => ... }
+              - pattern-inside: parameters(...) { ($P, $O) => ... }
+              - pattern-inside: parameters(...) { ($O, $P) => ... }
+              - pattern-inside: formField(...) { $P => ... }
+              - pattern-inside: formFields(...) { $P => ... }
+              - pattern-inside: formFields(...) { ($P, $O) => ... }
+              - pattern-inside: formFields(...) { ($O, $P) => ... }
+              - pattern-inside: entity(as[$T]) { $P => ... }
+              - pattern-inside: path($SEG) { $P => ... }
+          - pattern: $P
+    pattern-sinks:
+      - pattern-either:
+          - pattern: Html(...)
+          - pattern: play.twirl.api.Html(...)
+          - pattern: new Html(...)
+          - pattern: HtmlFormat.raw(...)
+      - patterns:
+          - pattern: $RESULT($BODY).as($CT)
+          - metavariable-regex:
+              metavariable: $CT
+              regex: .*(HTML|html)
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern: HttpEntity($CT, $BODY)
+          - metavariable-regex:
+              metavariable: $CT
+              regex: .*html
+          - focus-metavariable: $BODY
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: HtmlFormat.escape(...)
+          - pattern: play.twirl.api.HtmlFormat.escape(...)
+          - pattern: StringEscapeUtils.escapeHtml4(...)
+          - pattern: Encode.forHtml(...)
+          - pattern: scala.xml.Utility.escape(...)
+          - pattern: xml.Utility.escape(...)
+
+  - id: relacel.scala.path-traversal.request-path
+    languages: [scala]
+    severity: ERROR
+    message: A file is opened at a path taken from the request, so ../ or an absolute path can reach any file. Keep only the file name (FilenameUtils.getName) or normalize the path and check it stays under the base folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.getQueryString(...)
+          - pattern: $REQ.queryString
+          - pattern: $REQ.body.asFormUrlEncoded
+          - pattern: $REQ.body.asJson
+          - pattern: $REQ.body.asText
+          - pattern: $REQ.getParameter(...)
+          - pattern: $FORM.bindFromRequest(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: parameter(...) { $P => ... }
+              - pattern-inside: parameters(...) { $P => ... }
+              - pattern-inside: parameters(...) { ($P, $O) => ... }
+              - pattern-inside: parameters(...) { ($O, $P) => ... }
+              - pattern-inside: formField(...) { $P => ... }
+              - pattern-inside: formFields(...) { $P => ... }
+              - pattern-inside: formFields(...) { ($P, $O) => ... }
+              - pattern-inside: formFields(...) { ($O, $P) => ... }
+              - pattern-inside: entity(as[$T]) { $P => ... }
+              - pattern-inside: path($SEG) { $P => ... }
+          - pattern: $P
+    pattern-sinks:
+      - pattern-either:
+          - pattern: new File(...)
+          - pattern: new java.io.File(...)
+          - pattern: Paths.get(...)
+          - pattern: Path.of(...)
+          - pattern: new FileInputStream(...)
+          - pattern: new FileOutputStream(...)
+          - pattern: new FileReader(...)
+          - pattern: new FileWriter(...)
+          - pattern: new RandomAccessFile(...)
+          - pattern: Source.fromFile(...)
+          - pattern: scala.io.Source.fromFile(...)
+          - pattern: getFromFile(...)
+          - pattern: os.read(...)
+          - pattern: os.Path(...)
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: FilenameUtils.getName(...)
+          - pattern: org.apache.commons.io.FilenameUtils.getName(...)
+
+  - id: relacel.scala.ssrf.request-url
+    languages: [scala]
+    severity: ERROR
+    message: An outbound request goes to an address taken from the request. Parse the URL and check its scheme and host against an allowlist first.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.getQueryString(...)
+          - pattern: $REQ.queryString
+          - pattern: $REQ.body.asFormUrlEncoded
+          - pattern: $REQ.body.asJson
+          - pattern: $REQ.body.asText
+          - pattern: $REQ.getParameter(...)
+          - pattern: $FORM.bindFromRequest(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: parameter(...) { $P => ... }
+              - pattern-inside: parameters(...) { $P => ... }
+              - pattern-inside: parameters(...) { ($P, $O) => ... }
+              - pattern-inside: parameters(...) { ($O, $P) => ... }
+              - pattern-inside: formField(...) { $P => ... }
+              - pattern-inside: formFields(...) { $P => ... }
+              - pattern-inside: formFields(...) { ($P, $O) => ... }
+              - pattern-inside: formFields(...) { ($O, $P) => ... }
+              - pattern-inside: entity(as[$T]) { $P => ... }
+              - pattern-inside: path($SEG) { $P => ... }
+          - pattern: $P
+    pattern-sinks:
+      - pattern-either:
+          - pattern: new URL(...)
+          - pattern: new java.net.URL(...)
+          - pattern: new URI(...)
+          - pattern: URI.create(...)
+          - pattern: Source.fromURL(...)
+          - pattern: scala.io.Source.fromURL(...)
+          - pattern: basicRequest.get(...)
+          - pattern: basicRequest.post(...)
+          - pattern: requests.get(...)
+          - pattern: requests.post(...)
+      - patterns:
+          - pattern-either:
+              - pattern: HttpRequest(..., uri = $U, ...)
+              - pattern: HttpRequest($METHOD, $U, ...)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern: $WS.url($U)
+          - metavariable-regex:
+              metavariable: $WS
+              regex: (?i).*ws.*
+          - focus-metavariable: $U
+
+  - id: relacel.scala.deserialization.java-serialization
+    languages: [scala]
+    severity: ERROR
+    message: Java deserialization of untrusted bytes can run code through gadget classes on the classpath. Use a data format (JSON, protobuf), or set an ObjectInputFilter allowlist before readObject; keep Kryo registration required.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: new ObjectInputStream(...)
+          - pattern: new java.io.ObjectInputStream(...)
+          - pattern: SerializationUtils.deserialize(...)
+          - pattern: $KRYO.setRegistrationRequired(false)
+      - pattern-not-inside: |
+          val $OIS = new ObjectInputStream(...)
+          ...
+          $OIS.setObjectInputFilter(...)
+
+  - id: relacel.scala.weak-crypto.broken-cipher
+    languages: [scala]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish and ECB mode (which plain "AES" defaults to) are broken or weak. Use AES/GCM/NoPadding or ChaCha20-Poly1305.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Cipher.getInstance($ALG, ...)
+              - pattern: javax.crypto.Cipher.getInstance($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"((DES|DESede|TripleDES|RC2|RC4|ARCFOUR|Blowfish|IDEA)(/[^"]*)?|AES|[^"]*/ECB/[^"]*|PBEWith[^"]*(DES|RC2|RC4)[^"]*)"$
+      - patterns:
+          - pattern-either:
+              - pattern: KeyGenerator.getInstance($ALG, ...)
+              - pattern: SecretKeyFactory.getInstance($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"(DES|DESede|TripleDES|RC2|RC4|ARCFOUR|Blowfish|PBEWith[^"]*(DES|RC2|RC4)[^"]*)"$
+
+  - id: relacel.scala.weak-hash.md5-sha1
+    languages: [scala]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt, PBKDF2) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: MessageDigest.getInstance($ALG, ...)
+              - pattern: java.security.MessageDigest.getInstance($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"(MD2|MD4|MD5|SHA|SHA-?1)"$
+      - pattern: DigestUtils.md5(...)
+      - pattern: DigestUtils.md5Hex(...)
+      - pattern: DigestUtils.sha1(...)
+      - pattern: DigestUtils.sha1Hex(...)
+      - pattern: DigestUtils.shaHex(...)
+      - pattern: Hashing.md5()
+      - pattern: Hashing.sha1()
+
+  - id: relacel.scala.hardcoded-credentials.literal-secret
+    languages: [scala]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from configuration backed by the environment (sys.env, or Typesafe config with an environment override) or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: val $NAME = "$VALUE"
+                  - pattern: 'val $NAME: $T = "$VALUE"'
+                  - pattern: var $NAME = "$VALUE"
+                  - pattern: 'var $NAME: $T = "$VALUE"'
+                  - pattern: $F(..., $NAME = "$VALUE", ...)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^(.*[_a-z0-9])?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|client_?secret)$
+          - pattern: $OBJ.setPassword("$VALUE")
+          - pattern: DriverManager.getConnection($URL, $USER, "$VALUE")
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(|changeme|change-me|example|placeholder|xxx+|\*+|<.*>|\$\{.*\})$)\S{6,}$
+
+  - id: relacel.scala.insecure-randomness.random-for-secret
+    languages: [scala]
+    severity: WARNING
+    message: scala.util.Random and java.util.Random are predictable. Use java.security.SecureRandom for tokens, passwords, keys and nonces.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: val $NAME = <... Random.$FN ...>
+          - pattern: 'val $NAME: $T = <... Random.$FN ...>'
+          - pattern: val $NAME = <... scala.util.Random.$FN ...>
+          - pattern: 'val $NAME: $T = <... scala.util.Random.$FN ...>'
+          - pattern: val $NAME = <... util.Random.$FN ...>
+          - pattern: 'val $NAME: $T = <... util.Random.$FN ...>'
+          - pattern: val $NAME = <... ThreadLocalRandom.current() ...>
+          - pattern: 'val $NAME: $T = <... ThreadLocalRandom.current() ...>'
+          - patterns:
+              - pattern-inside: |
+                  val $RNG = new $RANDOM(...)
+                  ...
+              - pattern-either:
+                  - pattern: val $NAME = <... $RNG ...>
+                  - pattern: 'val $NAME: $T = <... $RNG ...>'
+              - metavariable-regex:
+                  metavariable: $RANDOM
+                  regex: ^((scala\.)?util\.|java\.util\.)?Random$
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|api_?key|session_?id|csrf).*
+
+  - id: relacel.scala.open-redirect.redirect-to-request
+    languages: [scala]
+    severity: WARNING
+    message: The response redirects to an address taken from the request. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.getQueryString(...)
+          - pattern: $REQ.queryString
+          - pattern: $REQ.body.asFormUrlEncoded
+          - pattern: $REQ.body.asJson
+          - pattern: $REQ.getParameter(...)
+          - pattern: $FORM.bindFromRequest(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: parameter(...) { $P => ... }
+              - pattern-inside: parameters(...) { $P => ... }
+              - pattern-inside: parameters(...) { ($P, $O) => ... }
+              - pattern-inside: parameters(...) { ($O, $P) => ... }
+              - pattern-inside: formField(...) { $P => ... }
+              - pattern-inside: formFields(...) { $P => ... }
+          - pattern: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Redirect($U, ...)
+              - pattern: Results.Redirect($U, ...)
+              - pattern: Found($U)
+              - pattern: SeeOther($U)
+              - pattern: TemporaryRedirect($U)
+              - pattern: MovedPermanently($U)
+              - pattern: redirect($U, ...)
+          - focus-metavariable: $U
+
+  - id: relacel.scala.xxe.scala-xml-default-parser
+    languages: [scala]
+    severity: ERROR
+    message: XML.load, loadString and loadFile use a JAXP parser that reads DTDs and external entities, so untrusted XML can read local files or reach the network. Load through XML.withSAXParser with a factory that sets disallow-doctype-decl.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: XML.loadString(...)
+      - pattern: XML.load(...)
+      - pattern: XML.loadFile(...)
+      - pattern: scala.xml.XML.loadString(...)
+      - pattern: scala.xml.XML.load(...)
+      - pattern: scala.xml.XML.loadFile(...)
+
+  - id: relacel.scala.xxe.jaxp-factory-defaults
+    languages: [scala]
+    severity: ERROR
+    message: This XML parser factory keeps its defaults, which read DTDs and external entities. Set the disallow-doctype-decl feature to true (or SUPPORT_DTD to false for StAX) before parsing untrusted XML.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: DocumentBuilderFactory.newInstance()
+          - pattern: SAXParserFactory.newInstance()
+          - pattern: XMLInputFactory.newInstance()
+          - pattern: XMLInputFactory.newFactory()
+      - pattern-not-inside: |
+          val $F = $FACTORY.$NEW()
+          ...
+          $F.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+      - pattern-not-inside: |
+          val $F = $FACTORY.$NEW()
+          ...
+          $F.setFeature("http://xml.org/sax/features/external-general-entities", false)
+      - pattern-not-inside: |
+          val $F = $FACTORY.$NEW()
+          ...
+          $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+      - pattern-not-inside: |
+          val $F = $FACTORY.$NEW()
+          ...
+          $F.setProperty(XMLInputFactory.SUPPORT_DTD, false)
+      - pattern-not-inside: |
+          val $F = $FACTORY.$NEW()
+          ...
+          $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+
+  - id: relacel.scala.code-injection.dynamic-eval
+    languages: [scala]
+    severity: ERROR
+    message: Text that is not constant is compiled and run as code (reflection ToolBox, ScriptEngine, GroovyShell). Parse the input as data, or offer a fixed set of operations.
+    metadata: {relacel-class: code-injection, relacel-severity: critical, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $TB.eval($TB.parse($CODE))
+          - pattern: $TB.compile($TB.parse($CODE))
+          - patterns:
+              - pattern-inside: |
+                  val $E = $MGR.getEngineByName(...)
+                  ...
+              - pattern: $E.eval($CODE, ...)
+          - pattern: $MGR.getEngineByName(...).eval($CODE, ...)
+          - pattern: new GroovyShell(...).evaluate($CODE, ...)
+      - metavariable-pattern:
+          metavariable: $CODE
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.scala.tls-verification-disabled.trust-all
+    languages: [scala]
+    severity: ERROR
+    message: TLS certificate or host name checks are turned off, so anyone on the network can read and change the traffic. Keep the default trust manager and host name verifier, and add a custom trust store if one is needed.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $C.setHostnameVerifier(($A, $B) => true)
+      - pattern: HttpsURLConnection.setDefaultHostnameVerifier(($A, $B) => true)
+      - pattern: |
+          new HostnameVerifier {
+            ...
+            def verify(...): $R = true
+            ...
+          }
+      - pattern: |
+          new X509TrustManager {
+            ...
+            def checkServerTrusted(...): $R = {}
+            ...
+          }
+      - pattern: |
+          new X509TrustManager {
+            ...
+            def checkServerTrusted(...): $R = ()
+            ...
+          }
+      - pattern: $L.withAcceptAnyCertificate(true)
+      - pattern: $L.withDisableHostnameVerification(true)
+
+  - id: relacel.scala.jwt-misuse.unverified-token
+    languages: [scala]
+    severity: ERROR
+    message: The JWT is accepted without checking its signature (or its expiry), so anyone can forge or replay a token. Decode with the key and keep signature and expiration checks on.
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: JwtOptions(..., signature = false, ...)
+      - pattern: JwtOptions(..., expiration = false, ...)
+      - pattern: $P.parseClaimsJwt(...)
+      - pattern: $P.parseUnsecuredClaims(...)

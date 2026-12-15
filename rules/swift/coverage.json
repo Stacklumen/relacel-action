@@ -1,0 +1,22 @@
+{
+  "pack": "swift",
+  "kind": "code",
+  "languages": ["swift"],
+  "classes": {
+    "sql-injection": ["relacel.swift.sql-injection.interpolated-query", "relacel.swift.sql-injection.predicate-format-string"],
+    "command-injection": ["relacel.swift.command-injection.shell-command"],
+    "ldap-injection": ["relacel.swift.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.swift.xpath-injection.built-expression"],
+    "xss": ["relacel.swift.xss.webview-html-interpolation", "relacel.swift.xss.webview-javascript-interpolation"],
+    "path-traversal": ["relacel.swift.path-traversal.request-path"],
+    "ssrf": ["relacel.swift.ssrf.request-url"],
+    "deserialization": ["relacel.swift.deserialization.insecure-unarchiver"],
+    "weak-crypto": ["relacel.swift.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.swift.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.swift.hardcoded-credentials.assigned-secret"],
+    "insecure-randomness": ["relacel.swift.insecure-randomness.predictable-random-for-secret"],
+    "open-redirect": ["relacel.swift.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.swift.xxe.external-entities-enabled"],
+    "code-injection": ["relacel.swift.code-injection.dynamic-script"]
+  }
+}

@@ -1,0 +1,410 @@
+# Relacel rule pack: Elixir (Phoenix, Plug, Ecto). Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.elixir.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.elixir.sql-injection.interpolated-query
+    languages: [elixir]
+    severity: ERROR
+    message: A raw SQL query is built by interpolating or concatenating a value. Pass the values as query parameters ($1, ?) in the parameter list, or build the query with Ecto.Query.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $MOD.$FN($REPO, "...#{...}...", ...)
+          - pattern: $MOD.$FN("...#{...}...", ...)
+          - pattern: $MOD.$FN($REPO, "..." <> $X, ...)
+          - pattern: $MOD.$FN("..." <> $X, ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(query|query!|query_many|query_many!|stream|execute|execute!)$
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: ^(.*\.)?(SQL|Repo|Postgrex|MyXQL|Exqlite|Sqlite3|Tds)$
+
+  - id: relacel.elixir.command-injection.shell-c
+    languages: [elixir]
+    severity: ERROR
+    message: A shell is started with -c and a command built at run time, so input can add commands. Call the program directly with System.cmd(program, [args]) and no shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: System.cmd($SHELL, ["-c", $CMD, ...], ...)
+      - metavariable-regex:
+          metavariable: $SHELL
+          regex: ^"(/usr)?(/bin/)?(sh|bash|zsh|dash|ash|ksh)"$
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.elixir.command-injection.os-shell
+    languages: [elixir]
+    severity: ERROR
+    message: System.shell, :os.cmd and Port.open with :spawn run their text through the shell, and this text is built at run time. Use System.cmd(program, [args]) or {:spawn_executable, path} with :args.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: System.shell($CMD, ...)
+          - pattern: :os.cmd($CMD, ...)
+          - pattern: Port.open({:spawn, $CMD}, ...)
+      - pattern-not: System.shell("...", ...)
+      - pattern-not: :os.cmd('...', ...)
+      - pattern-not: :os.cmd(~c"...", ...)
+      - pattern-not: Port.open({:spawn, "..."}, ...)
+      - pattern-not: Port.open({:spawn, '...'}, ...)
+
+  - id: relacel.elixir.ldap-injection.interpolated-dn
+    languages: [elixir]
+    severity: ERROR
+    message: An LDAP distinguished name is built by interpolating a value, so a comma, plus or equals sign in it can point the bind or change at another entry. Look the entry up with an :eldap.equalityMatch filter and use the DN the server returns, or escape the value (RFC 4514).
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: :eldap.$FN($H, "...#{...}...", ...)
+          - pattern: :eldap.$FN($H, '...#{...}...', ...)
+          - pattern: :eldap.$FN($H, ~c"...#{...}...", ...)
+          - pattern: :eldap.$FN($H, String.to_charlist("...#{...}..."), ...)
+          - pattern: :eldap.$FN($H, to_charlist("...#{...}..."), ...)
+          - pattern: Exldap.verify_credentials($C, "...#{...}...", ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(simple_bind|modify|modify_dn|delete|add|modify_password)$
+
+  - id: relacel.elixir.xpath-injection.interpolated-xpath
+    languages: [elixir]
+    severity: ERROR
+    message: An XPath expression is built by interpolating a value, so quotes in it can change what the query selects. Select with a fixed expression and compare the value in Elixir, or escape quotes before building the path.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern-regex: ~x("[^"\n]*#\{[^}\n]*\}[^"\n]*"|'[^'\n]*#\{[^}\n]*\}[^'\n]*')[a-z]*
+      - pattern: SweetXml.sigil_x("...#{...}...", ...)
+      - pattern: :xmerl_xpath.string('...#{...}...', ...)
+      - pattern: :xmerl_xpath.string(~c"...#{...}...", ...)
+      - pattern: :xmerl_xpath.string(String.to_charlist("...#{...}..."), ...)
+      - pattern: :xmerl_xpath.string(to_charlist("...#{...}..."), ...)
+
+  - id: relacel.elixir.xss.raw-html
+    languages: [elixir]
+    severity: WARNING
+    message: raw/1 marks text built at run time as safe HTML, so it is written into the page without escaping. Let the template escape it, or clean it first with an HTML sanitizer such as HtmlSanitizeEx.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: raw($X)
+          - pattern: Phoenix.HTML.raw($X)
+      - pattern-not: raw("...")
+      - pattern-not: Phoenix.HTML.raw("...")
+      - pattern-not: raw(HtmlSanitizeEx.$F(...))
+      - pattern-not: Phoenix.HTML.raw(HtmlSanitizeEx.$F(...))
+
+  - id: relacel.elixir.xss.raw-in-template
+    languages: [generic]
+    severity: WARNING
+    message: A template outputs a value through raw/1, so it is written into the page without escaping. Output it normally so the template escapes it, or sanitize it before marking it safe.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.eex", "*.heex", "*.leex", "*.sface"]
+    pattern-regex: (<%=|\{)\s*(Phoenix\.HTML\.)?raw[\s(]+(?!HtmlSanitizeEx\.)[@\w]
+
+  - id: relacel.elixir.xss.html-response
+    languages: [elixir]
+    severity: ERROR
+    message: An HTML response is built by interpolating a value, so it is sent without escaping. Render a template (which escapes), or escape the value with Phoenix.HTML.html_escape/1.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: html($CONN, "...#{...}...")
+      - pattern: Phoenix.Controller.html($CONN, "...#{...}...")
+      - pattern: $CONN |> html("...#{...}...")
+      - pattern: $CONN |> put_resp_content_type("text/html") |> send_resp($STATUS, "...#{...}...")
+
+  - id: relacel.elixir.path-traversal.request-path
+    languages: [elixir]
+    severity: ERROR
+    message: A file is read, written or sent at a path taken from the request, so ../ can reach other files. Take Path.basename/1 of the value, or check it with Path.safe_relative/2, before joining it to a fixed folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params[$KEY]
+          - pattern: Map.get(params, ...)
+          - pattern: Map.fetch!(params, ...)
+          - pattern: $CONN.params
+          - pattern: $CONN.query_params
+          - pattern: $CONN.body_params
+          - pattern: $CONN.path_params
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION($CONN, %{..., $KEY => $VALUE, ...}) do
+                    ...
+                  end
+              - focus-metavariable: $VALUE
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION(conn, $PARAMS) do
+                    ...
+                  end
+              - focus-metavariable: $PARAMS
+    pattern-sinks:
+      - patterns:
+          - pattern: File.$FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(read|read!|write|write!|rm|rm!|rm_rf|rm_rf!|stream!|open|open!|cp|cp!|cp_r|cp_r!|ls|ls!|rename|rename!|touch|touch!|stat|stat!)$
+      - pattern: send_file($CONN, $STATUS, ...)
+      - pattern: Plug.Conn.send_file(...)
+      - pattern: send_download($CONN, {:file, $PATH}, ...)
+      - pattern: Phoenix.Controller.send_download($CONN, {:file, $PATH}, ...)
+    pattern-sanitizers:
+      - pattern: Path.basename(...)
+      - pattern: Path.safe_relative(...)
+      - pattern: Path.safe_relative_to(...)
+
+  - id: relacel.elixir.ssrf.request-url
+    languages: [elixir]
+    severity: ERROR
+    message: An outbound HTTP request goes to an address taken from the request, which lets callers reach internal services. Check the host against an allowlist first, or keep the base URL fixed and take only a path or id from the request.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params[$KEY]
+          - pattern: Map.get(params, ...)
+          - pattern: Map.fetch!(params, ...)
+          - pattern: $CONN.params
+          - pattern: $CONN.query_params
+          - pattern: $CONN.body_params
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION($CONN, %{..., $KEY => $VALUE, ...}) do
+                    ...
+                  end
+              - focus-metavariable: $VALUE
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION(conn, $PARAMS) do
+                    ...
+                  end
+              - focus-metavariable: $PARAMS
+    pattern-sinks:
+      - pattern-either:
+          - pattern: HTTPoison.$FN(...)
+          - pattern: HTTPotion.$FN(...)
+          - pattern: Req.$FN(...)
+          - pattern: Tesla.$FN(...)
+          - pattern: Finch.build(...)
+          - pattern: :httpc.request(...)
+          - pattern: :hackney.request(...)
+          - pattern: Mint.HTTP.connect(...)
+
+  - id: relacel.elixir.deserialization.binary-to-term
+    languages: [elixir]
+    severity: ERROR
+    message: :erlang.binary_to_term without :safe decodes any term, including functions, and creates atoms that are never freed. For data from outside use Plug.Crypto.non_executable_binary_to_term(data, [:safe]), or JSON.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: :erlang.binary_to_term($DATA)
+          - pattern: :erlang.binary_to_term($DATA, $OPTS)
+      - pattern-not: :erlang.binary_to_term($DATA, [..., :safe, ...])
+
+  - id: relacel.elixir.weak-crypto.broken-cipher
+    languages: [elixir]
+    severity: WARNING
+    message: DES, 3DES, RC4, RC2, Blowfish and ECB mode are broken or leak patterns in the data. Use an AEAD cipher such as :aes_256_gcm or :chacha20_poly1305.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: :crypto.crypto_one_time($ALG, ...)
+          - pattern: :crypto.crypto_init($ALG, ...)
+          - pattern: :crypto.crypto_dyn_iv_init($ALG, ...)
+          - pattern: :crypto.block_encrypt($ALG, ...)
+          - pattern: :crypto.block_decrypt($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: ^:(des_\w+|des3_\w+|des_ede3\w*|rc4|rc2_cbc|blowfish_\w+|aes_\d+_ecb|aes_ecb|sm4_ecb)$
+
+  - id: relacel.elixir.weak-hash.md5-sha1
+    languages: [elixir]
+    severity: WARNING
+    message: MD5 and SHA-1 (:sha) are broken for security. Use :sha256 or better, and a password hash (Argon2, Bcrypt, Pbkdf2) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: :crypto.hash($ALG, ...)
+              - pattern: :crypto.hash_init($ALG)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^:(md4|md5|sha)$
+      - pattern: :erlang.md5(...)
+      - pattern: :erlang.md5_init()
+
+  - id: relacel.elixir.hardcoded-credentials.literal-secret
+    languages: [elixir]
+    severity: ERROR
+    message: A password, secret or key is written into the code or config. Read it at run time with System.fetch_env!/1 in config/runtime.exs, or from a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    paths:
+      exclude: ["dev.exs", "test.exs"]
+    patterns:
+      - pattern-either:
+          - pattern: '$F(..., $NAME: "$VALUE", ...)'
+          - pattern: '[..., $NAME: "$VALUE", ...]'
+          - pattern: '@$NAME "$VALUE"'
+          - pattern: '$NAME = "$VALUE"'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(.*_)?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|access_?token|client_?secret)(:\s*)?$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(changeme|change-me|example|placeholder|postgres|password|xxx+|\*+|<.*>)$)[^\s#{}]{6,}$
+
+  - id: relacel.elixir.insecure-randomness.rand-for-secret
+    languages: [elixir]
+    severity: WARNING
+    message: :rand and Enum.random are predictable, so tokens made with them can be guessed. Use :crypto.strong_rand_bytes/1 (and Base.url_encode64/2) for tokens, passwords and keys.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = <... :rand.$FN(...) ...>
+              - pattern: $NAME = <... :random.$FN(...) ...>
+              - pattern: $NAME = <... Enum.random(...) ...>
+              - pattern: $NAME = <... Enum.take_random(...) ...>
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|api_?key|session|csrf).*
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  def $DEF(...) do
+                    ...
+                  end
+              - pattern-inside: |
+                  defp $DEF(...) do
+                    ...
+                  end
+          - metavariable-regex:
+              metavariable: $DEF
+              regex: (?i).*(token|secret|password|nonce|salt|otp|api_?key|session_id|csrf).*
+          - pattern-either:
+              - pattern: :rand.$RFN(...)
+              - pattern: :random.$RFN(...)
+              - pattern: Enum.random(...)
+              - pattern: Enum.take_random(...)
+
+  - id: relacel.elixir.open-redirect.external-redirect
+    languages: [elixir]
+    severity: WARNING
+    message: 'The response redirects to an address taken from the request, which can send users to another site. Redirect with to: and a path on this site, or check the host against an allowlist.'
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: params[$KEY]
+          - pattern: Map.get(params, ...)
+          - pattern: $CONN.params
+          - pattern: $CONN.query_params
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION($CONN, %{..., $KEY => $VALUE, ...}) do
+                    ...
+                  end
+              - focus-metavariable: $VALUE
+          - patterns:
+              - pattern-inside: |
+                  def $ACTION(conn, $PARAMS) do
+                    ...
+                  end
+              - focus-metavariable: $PARAMS
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: 'redirect($CONN, external: $URL)'
+              - pattern: 'Phoenix.Controller.redirect($CONN, external: $URL)'
+              - pattern: '$CONN |> redirect(external: $URL)'
+              - pattern: put_resp_header($CONN, "location", $URL)
+              - pattern: $CONN |> put_resp_header("location", $URL)
+          - focus-metavariable: $URL
+
+  - id: relacel.elixir.xxe.xmerl-entities
+    languages: [elixir]
+    severity: ERROR
+    message: 'xmerl expands entities and reads external ones from disk by default, so a crafted document can read files or exhaust memory. Pass allow_entities: false to :xmerl_scan (:disallow_entities to :xmerl_sax_parser), or parse with SweetXml.parse(xml, dtd: :none).'
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611", "CWE-776"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: :xmerl_scan.$FN($XML)
+          - pattern: :xmerl_scan.$FN($XML, ...)
+          - pattern: :xmerl_sax_parser.$FN($XML, ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(string|file|stream)$
+      - pattern-not: ':xmerl_scan.$FN($XML, ..., allow_entities: false, ...)'
+      - pattern-not: ':xmerl_scan.$FN($XML, [..., allow_entities: false, ...])'
+      - pattern-not: ':xmerl_scan.$FN($XML, [..., {:allow_entities, false}, ...])'
+      - pattern-not: ':xmerl_sax_parser.$FN($XML, [..., :disallow_entities, ...])'
+
+  - id: relacel.elixir.xxe.sweetxml-dtd
+    languages: [elixir]
+    severity: WARNING
+    message: 'SweetXml processes the document''s DTD by default, so a crafted document can expand entities or read files. Parse data from outside with SweetXml.parse(xml, dtd: :none).'
+    metadata: {relacel-class: xxe, relacel-severity: medium, cwe: ["CWE-611", "CWE-776"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: SweetXml.$FN($XML, ...)
+          - pattern: $XML |> SweetXml.$FN(...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(parse|stream_tags|stream_tags!)$
+      - pattern-not: 'SweetXml.$FN($XML, ..., dtd: :none, ...)'
+      - pattern-not: '$XML |> SweetXml.$FN(..., dtd: :none, ...)'
+
+  - id: relacel.elixir.code-injection.eval-string
+    languages: [elixir]
+    severity: ERROR
+    message: Code.eval_string, Code.compile_string and EEx.eval_string run text as Elixir code, and this text is built at run time. Parse the data (Jason.decode/1) or render a fixed template with assigns.
+    metadata: {relacel-class: code-injection, relacel-severity: critical, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: Code.eval_string($SRC, ...)
+          - pattern: Code.compile_string($SRC, ...)
+          - pattern: EEx.eval_string($SRC, ...)
+      - pattern-not: Code.eval_string("...", ...)
+      - pattern-not: Code.compile_string("...", ...)
+      - pattern-not: EEx.eval_string("...", ...)
+      - pattern-not: EEx.eval_string(File.read!(...), ...)
+
+  - id: relacel.elixir.tls-verification-disabled.verify-none
+    languages: [elixir]
+    severity: ERROR
+    message: 'TLS certificate checks are turned off with verify: :verify_none, so anyone on the network can read and change the traffic. Use verify: :verify_peer with the system CA store (:public_key.cacerts_get/0 or CAStore).'
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: '[..., verify: :verify_none, ...]'
+      - pattern: '$F(..., verify: :verify_none, ...)'
+      - pattern: '{:verify, :verify_none}'
+
+  - id: relacel.elixir.mass-assignment.cast-all-fields
+    languages: [elixir]
+    severity: WARNING
+    message: The changeset casts every schema field (or every key sent), so a request can set fields such as roles or ownership. List only the fields the form may change.
+    metadata: {relacel-class: mass-assignment, relacel-severity: medium, cwe: ["CWE-915"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: cast($DATA, $PARAMS, __schema__(:fields), ...)
+      - pattern: cast($DATA, $PARAMS, $MOD.__schema__(:fields), ...)
+      - pattern: cast($DATA, $PARAMS, Map.keys($PARAMS), ...)
+      - pattern: $DATA |> cast($PARAMS, __schema__(:fields), ...)
+      - pattern: $DATA |> cast($PARAMS, $MOD.__schema__(:fields), ...)
+      - pattern: $DATA |> cast($PARAMS, Map.keys($PARAMS), ...)
+      - pattern: Ecto.Changeset.cast($DATA, $PARAMS, $MOD.__schema__(:fields), ...)
+
+  - id: relacel.elixir.insecure-cookie.flags-off
+    languages: [elixir]
+    severity: WARNING
+    message: A cookie is set with http_only or secure turned off, so scripts can read it or it can travel over plain HTTP. Leave http_only on and set secure to true.
+    metadata: {relacel-class: insecure-cookie, relacel-severity: medium, cwe: ["CWE-1004", "CWE-614"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: 'put_resp_cookie($CONN, $KEY, $VALUE, ..., http_only: false, ...)'
+      - pattern: 'put_resp_cookie($CONN, $KEY, $VALUE, ..., secure: false, ...)'
+      - pattern: '$CONN |> put_resp_cookie($KEY, $VALUE, ..., http_only: false, ...)'
+      - pattern: '$CONN |> put_resp_cookie($KEY, $VALUE, ..., secure: false, ...)'
+      - pattern: 'plug(Plug.Session, ..., http_only: false, ...)'
+      - pattern: 'plug(Plug.Session, ..., secure: false, ...)'

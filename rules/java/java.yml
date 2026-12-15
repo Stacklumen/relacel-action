@@ -1,0 +1,1227 @@
+# Relacel rule pack: Java. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.java.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.java.sql-injection.built-query
+    languages: [java]
+    severity: ERROR
+    message: A SQL or JPQL query is built by joining or formatting values into the string. Use a PreparedStatement (or named parameters) and bind the values.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: String.format($FMT, ..., $X, ...)
+              - pattern: $FMT.formatted(..., $X, ...)
+              - pattern: $SB.append($X)
+              - pattern: '"...".concat($X)'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: Integer.parseInt(...)
+                - pattern-not: Long.parseLong(...)
+                - pattern-not: LdapEncoder.filterEncode(...)
+                - pattern-not: Filter.encodeValue(...)
+                - pattern-not: $ENC.encodeForLDAP(...)
+                - pattern-not: $ENC.encodeForSQL(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Integer.parseInt(...)
+          - pattern: Long.parseLong(...)
+          - pattern: $ENC.encodeForSQL(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $DB.$METHOD($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(executeQuery|executeUpdate|executeLargeUpdate|addBatch|prepareStatement|prepareCall|nativeSQL|createQuery|createNativeQuery|createSQLQuery|queryForObject|queryForList|queryForMap|queryForRowSet|queryForStream|batchUpdate)$
+              - patterns:
+                  - pattern: $DB.$METHOD($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(execute|query|update)$
+                  - metavariable-regex:
+                      metavariable: $DB
+                      regex: (?i)^.*(stmt|statement|jdbc|template|conn|connection|session|db|dsl)$
+          - metavariable-pattern:
+              metavariable: $SQL
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $SQL
+
+  - id: relacel.java.command-injection.os-command
+    languages: [java]
+    severity: ERROR
+    message: An operating system command is built from values that are not constant, so they can add their own arguments or commands. Pass a fixed program and separate arguments to ProcessBuilder, without a shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: String.format($FMT, ..., $X, ...)
+              - pattern: $FMT.formatted(..., $X, ...)
+              - pattern: $SB.append($X)
+              - pattern: '"...".concat($X)'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: Integer.parseInt(...)
+                - pattern-not: Long.parseLong(...)
+                - pattern-not: LdapEncoder.filterEncode(...)
+                - pattern-not: Filter.encodeValue(...)
+                - pattern-not: $ENC.encodeForLDAP(...)
+                - pattern-not: $ENC.encodeForSQL(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: Runtime.getRuntime().exec($CMD, ...)
+                      - pattern: (Runtime $RT).exec($CMD, ...)
+                  - pattern-not: Runtime.getRuntime().exec(new String[]{...}, ...)
+                  - pattern-not: (Runtime $RT).exec(new String[]{...}, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: Runtime.getRuntime().exec(new String[]{"$SHELL", "$FLAG", $CMD, ...}, ...)
+                      - pattern: (Runtime $RT).exec(new String[]{"$SHELL", "$FLAG", $CMD, ...}, ...)
+                      - pattern: new ProcessBuilder("$SHELL", "$FLAG", $CMD, ...)
+                      - pattern: new ProcessBuilder(Arrays.asList("$SHELL", "$FLAG", $CMD, ...))
+                      - pattern: new ProcessBuilder(List.of("$SHELL", "$FLAG", $CMD, ...))
+                      - pattern: $PB.command("$SHELL", "$FLAG", $CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $SHELL
+                      regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)$
+                  - metavariable-regex:
+                      metavariable: $FLAG
+                      regex: ^(-c|/c|/C|-Command)$
+          - focus-metavariable: $CMD
+
+  - id: relacel.java.ldap-injection.built-filter
+    languages: [java]
+    severity: ERROR
+    message: An LDAP search filter is built from values that are not escaped, so they can change the filter. Use a filter with {0} arguments, Spring LDAP's query builder, or escape each value with LdapEncoder.filterEncode.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: String.format($FMT, ..., $X, ...)
+              - pattern: $FMT.formatted(..., $X, ...)
+              - pattern: $SB.append($X)
+              - pattern: '"...".concat($X)'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: Integer.parseInt(...)
+                - pattern-not: Long.parseLong(...)
+                - pattern-not: LdapEncoder.filterEncode(...)
+                - pattern-not: Filter.encodeValue(...)
+                - pattern-not: $ENC.encodeForLDAP(...)
+                - pattern-not: $ENC.encodeForSQL(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: LdapEncoder.filterEncode(...)
+          - pattern: Filter.encodeValue(...)
+          - pattern: $ENC.encodeForLDAP(...)
+          - patterns:
+              - pattern: new $FILTER(...)
+              - metavariable-regex:
+                  metavariable: $FILTER
+                  regex: ^(EqualsFilter|LikeFilter|AndFilter|OrFilter|NotFilter|PresentFilter|WhitespaceWildcardsFilter|GreaterThanOrEqualsFilter|LessThanOrEqualsFilter)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (DirContext $CTX).search($BASE, $FILTER, ...)
+              - pattern: (InitialDirContext $CTX).search($BASE, $FILTER, ...)
+              - pattern: (LdapContext $CTX).search($BASE, $FILTER, ...)
+              - pattern: (InitialLdapContext $CTX).search($BASE, $FILTER, ...)
+              - pattern: $CTX.search($BASE, $FILTER, (SearchControls $SC))
+              - pattern: $CTX.search($BASE, $FILTER, new SearchControls(...))
+              - pattern: (LdapTemplate $TPL).search($BASE, $FILTER, ...)
+              - pattern: (LdapTemplate $TPL).searchForObject($BASE, $FILTER, ...)
+              - pattern: (LdapTemplate $TPL).authenticate($BASE, $FILTER, ...)
+              - pattern: (LDAPConnection $CONN).search($BASE, $SCOPE, $FILTER, ...)
+              - pattern: Filter.create($FILTER)
+          - metavariable-pattern:
+              metavariable: $FILTER
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $FILTER
+
+  - id: relacel.java.xpath-injection.built-expression
+    languages: [java]
+    severity: ERROR
+    message: An XPath expression is built from values that are not constant, so they can change the query. Keep the expression constant and pass values through an XPathVariableResolver ($name variables).
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: String.format($FMT, ..., $X, ...)
+              - pattern: $FMT.formatted(..., $X, ...)
+              - pattern: $SB.append($X)
+              - pattern: '"...".concat($X)'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: Integer.parseInt(...)
+                - pattern-not: Long.parseLong(...)
+                - pattern-not: LdapEncoder.filterEncode(...)
+                - pattern-not: Filter.encodeValue(...)
+                - pattern-not: $ENC.encodeForLDAP(...)
+                - pattern-not: $ENC.encodeForSQL(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (XPath $XP).evaluate($EXPR, ...)
+              - pattern: (XPath $XP).evaluateExpression($EXPR, ...)
+              - pattern: (XPath $XP).compile($EXPR)
+              - pattern: XPathFactory.newInstance().newXPath().evaluate($EXPR, ...)
+              - pattern: XPathFactory.newInstance().newXPath().compile($EXPR)
+              - pattern: XPathFactory.instance().compile($EXPR, ...)
+              - pattern: $NODE.selectNodes($EXPR)
+              - pattern: $NODE.selectSingleNode($EXPR)
+          - metavariable-pattern:
+              metavariable: $EXPR
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $EXPR
+
+  - id: relacel.java.xss.servlet-response-writer
+    languages: [java]
+    severity: ERROR
+    message: Request data is written into the HTML response without escaping (reflected XSS). Encode it for HTML (for example Encode.forHtml from the OWASP Java Encoder) or render it through an escaping template.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Encode.$FN(...)
+          - pattern: StringEscapeUtils.escapeHtml4(...)
+          - pattern: StringEscapeUtils.escapeHtml(...)
+          - pattern: HtmlUtils.htmlEscape(...)
+          - pattern: $ENC.encodeForHTML(...)
+          - pattern: Jsoup.clean(...)
+          - pattern: $POLICY.sanitize(...)
+          - pattern: Integer.parseInt(...)
+          - pattern: Long.parseLong(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletResponse $RESP).getWriter().$WRITE(...)
+              - pattern: (HttpServletResponse $RESP).getOutputStream().$WRITE(...)
+              - patterns:
+                  - pattern-inside: |
+                      $OUT = (HttpServletResponse $RESP).getWriter();
+                      ...
+                  - pattern: $OUT.$WRITE(...)
+          - metavariable-regex:
+              metavariable: $WRITE
+              regex: ^(print|println|write|printf|format|append)$
+          - pattern-not-inside: |
+              $R.setContentType("=~/^(text\/plain|application\/json)/");
+              ...
+
+  - id: relacel.java.xss.spring-string-response
+    languages: [java]
+    severity: WARNING
+    message: A controller returns a string with request data in it as the response body, which browsers render as HTML. Return a view with an escaping template, return JSON, or set produces = "text/plain".
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Encode.$FN(...)
+          - pattern: StringEscapeUtils.escapeHtml4(...)
+          - pattern: HtmlUtils.htmlEscape(...)
+          - pattern: $ENC.encodeForHTML(...)
+          - pattern: Integer.parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @RestController
+                  class $CLASS { ... }
+              - pattern-inside: |
+                  @ResponseBody
+                  $RET $METHOD(...) { ... }
+          - pattern-inside: |
+              @$MAPPING(...)
+              String $HANDLER(...) { ... }
+          - metavariable-regex:
+              metavariable: $MAPPING
+              regex: ^(GetMapping|PostMapping|RequestMapping|PutMapping|PatchMapping|DeleteMapping)$
+          - pattern-not-inside: |
+              @$MAPPING(..., produces = $TYPE, ...)
+              String $HANDLER(...) { ... }
+          - pattern-either:
+              - patterns:
+                  - pattern: return $BODY;
+                  - metavariable-regex:
+                      metavariable: $BODY
+                      regex: ^\w+$
+              - patterns:
+                  - pattern: return $BODY;
+                  - metavariable-pattern:
+                      metavariable: $BODY
+                      patterns:
+                        - pattern-either:
+                            - pattern: '"..." + $X'
+                            - pattern: '$X + "..."'
+                            - pattern: String.format(...)
+                            - pattern: $FMT.formatted(...)
+                            - pattern: $SB.toString()
+          - focus-metavariable: $BODY
+
+  - id: relacel.java.path-traversal.request-file-path
+    languages: [java]
+    severity: ERROR
+    message: A file path is built from request data, so "../" can reach files outside the intended folder. Keep only the file name (Path.getFileName or FilenameUtils.getName), or resolve under a fixed folder, normalize, and check it still starts with that folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: FilenameUtils.getName(...)
+          - pattern: $P.getFileName()
+          - pattern: new File(...).getName()
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $P.startsWith(...)
+              - pattern: $P.$NORMALIZE().startsWith(...)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new FileInputStream($PATH, ...)
+              - pattern: new FileOutputStream($PATH, ...)
+              - pattern: new FileReader($PATH, ...)
+              - pattern: new FileWriter($PATH, ...)
+              - pattern: new RandomAccessFile($PATH, ...)
+              - pattern: new PrintWriter((String $PATH), ...)
+              - pattern: new FileSystemResource($PATH)
+              - pattern: new UrlResource($PATH)
+              - patterns:
+                  - pattern: Files.$FN($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(readAllBytes|readString|readAllLines|lines|newInputStream|newOutputStream|newBufferedReader|newBufferedWriter|write|writeString|delete|deleteIfExists|copy|move|createFile|createDirectory|createDirectories|list|walk|newByteChannel)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: (File $PATH).delete()
+                      - pattern: (File $PATH).createNewFile()
+                      - pattern: (File $PATH).renameTo(...)
+                      - pattern: (File $PATH).listFiles(...)
+                      - pattern: (File $PATH).mkdirs()
+          - focus-metavariable: $PATH
+
+  - id: relacel.java.ssrf.request-url
+    languages: [java]
+    severity: ERROR
+    message: A server-side request goes to an address taken from the request, so it can reach internal services. Check the host against an allowlist first, or keep the host fixed and encode the path parts.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^https?://[^/]+/
+      - pattern: URLEncoder.encode(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW.contains($U.getHost())
+              - pattern: $ALLOW.contains(new URL($U).getHost())
+              - pattern: $ALLOW.contains(URI.create($U).getHost())
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new URL($URL).openConnection(...)
+              - pattern: new URL($URL).openStream()
+              - pattern: (URL $URL).openConnection(...)
+              - pattern: (URL $URL).openStream()
+              - pattern: HttpRequest.newBuilder($URL)
+              - pattern: HttpRequest.newBuilder().uri($URL)
+              - pattern: new HttpGet($URL)
+              - pattern: new HttpPost($URL)
+              - pattern: new HttpPut($URL)
+              - pattern: new HttpDelete($URL)
+              - pattern: new HttpHead($URL)
+              - pattern: new HttpPatch($URL)
+              - pattern: new Request.Builder().url($URL)
+              - pattern: Jsoup.connect($URL)
+              - pattern: WebClient.create($URL)
+              - pattern: RestClient.create($URL)
+              - pattern: $CLIENT.get().uri($URL, ...)
+              - pattern: $CLIENT.post().uri($URL, ...)
+              - patterns:
+                  - pattern: $REST.$METHOD($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(getForObject|getForEntity|postForObject|postForEntity|postForLocation|patchForObject|exchange|headForHeaders|optionsForAllow|put|delete)$
+                  - metavariable-regex:
+                      metavariable: $REST
+                      regex: (?i)^.*(rest|template).*$
+          - focus-metavariable: $URL
+
+  - id: relacel.java.deserialization.object-stream
+    languages: [java]
+    severity: ERROR
+    message: Java serialization can run code from the classes named in the data while it reads. Do not read objects from data a user can change; use JSON into fixed types, or set an ObjectInputFilter allowlist first.
+    metadata: {relacel-class: deserialization, relacel-severity: critical, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: (ObjectInputStream $OIS).readObject()
+              - pattern: (ObjectInputStream $OIS).readUnshared()
+          - pattern-not-inside: |
+              $OIS.setObjectInputFilter(...);
+              ...
+      - pattern: new ObjectInputStream(...).readObject()
+      - pattern: (XMLDecoder $DEC).readObject()
+      - pattern: new XMLDecoder(...).readObject()
+      - pattern: SerializationUtils.deserialize(...)
+
+  - id: relacel.java.deserialization.unsafe-type-handling
+    languages: [java]
+    severity: ERROR
+    message: The parser is allowed to create any class named in the input (Jackson default typing or class-name type ids, SnakeYAML's default constructor), which leads to code execution with the right classes on the classpath. Use fixed target types, or an allowlist of subtypes.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: $MAPPER.enableDefaultTyping(...)
+      - pattern: $MAPPER.activateDefaultTyping(LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: $MAPPER.activateDefaultTypingAsProperty(LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: JsonTypeInfo.Id.CLASS
+      - pattern: JsonTypeInfo.Id.MINIMAL_CLASS
+      - pattern: new Yaml().load(...)
+      - pattern: new Yaml().loadAll(...)
+      - patterns:
+          - pattern-inside: |
+              $YAML = new Yaml();
+              ...
+          - pattern-either:
+              - pattern: $YAML.load(...)
+              - pattern: $YAML.loadAll(...)
+
+  - id: relacel.java.weak-crypto.broken-cipher
+    languages: [java]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish, ECB mode (including a bare "AES", which defaults to ECB) and RSA, DSA or DH keys under 2048 bits are broken or weak. Use AES/GCM/NoPadding with a random IV, and keys of 2048 bits or more.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: Cipher.getInstance($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"((DES|DESede|TripleDES|3DES|RC2|RC4|ARCFOUR|Blowfish|IDEA|PBEWithMD5AndDES|PBEWithMD5AndTripleDES|PBEWithSHA1AndDESede|PBEWithSHA1AndRC2_40)(/.*)?|AES|(?!RSA)[^"/]+/ECB/[^"]*)"$
+      - patterns:
+          - pattern-either:
+              - pattern: KeyGenerator.getInstance($ALG, ...)
+              - pattern: SecretKeyFactory.getInstance($ALG, ...)
+              - pattern: new SecretKeySpec($KEY, $ALG)
+              - pattern: new SecretKeySpec($KEY, $OFFSET, $LENGTH, $ALG)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"(DES|DESede|TripleDES|3DES|RC2|RC4|ARCFOUR|Blowfish|IDEA|PBEWithMD5AndDES|PBEWithMD5AndTripleDES|PBEWithSHA1AndDESede|PBEWithSHA1AndRC2_40)"$
+      - patterns:
+          - pattern-inside: |
+              $KPG = KeyPairGenerator.getInstance("$KALG", ...);
+              ...
+          - pattern: $KPG.initialize($BITS, ...)
+          - metavariable-regex:
+              metavariable: $KALG
+              regex: ^(RSA|DSA|DH|DiffieHellman)$
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+
+  - id: relacel.java.weak-crypto.legacy-tls-protocol
+    languages: [java]
+    severity: WARNING
+    message: SSL 3.0, TLS 1.0 and TLS 1.1 are deprecated and weak. Ask for "TLSv1.3" or "TLSv1.2", or use SSLContext.getDefault().
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: SSLContext.getInstance("=~/^(SSL|SSLv2|SSLv3|TLSv1|TLSv1\.1)$/", ...)
+      - pattern: '$SOCKET.setEnabledProtocols(new String[]{..., "=~/^(SSLv2Hello|SSLv3|TLSv1|TLSv1\.1)$/", ...})'
+
+  - id: relacel.java.weak-hash.md5-sha1
+    languages: [java]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hash (Argon2, bcrypt, scrypt, PBKDF2) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: MessageDigest.getInstance($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^"(MD2|MD4|MD5|SHA|SHA-?1)"$
+      - patterns:
+          - pattern: DigestUtils.$FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(md2|md2Hex|md5|md5Hex|sha|shaHex|sha1|sha1Hex|md5Digest|md5DigestAsHex|appendMd5DigestAsHex)$
+      - pattern: Hashing.md5()
+      - pattern: Hashing.sha1()
+
+  - id: relacel.java.hardcoded-credentials.assigned-secret
+    languages: [java]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment, configuration or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $TYPE $NAME = $LITERAL;
+          - pattern: $NAME = $LITERAL
+          - pattern: $OBJ.$NAME = $LITERAL
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^\w*?(password|passwd|pwd|secret|secretkey|secret_key|apikey|api_key|accesskey|access_key|privatekey|private_key|authtoken|auth_token|accesstoken|access_token|clientsecret|client_secret|signingkey|signing_key|jwtkey|jwt_key)$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^(?i:"(?!(changeme|change-me|example|placeholder|password|secret|test|xxx+|\*+|<.*>|\$\{.*\}|\{\{.*\}\})")(?![^"]*\s)(?!https?://)[^"\s]{6,}")$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^"(?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
+      - focus-metavariable: $LITERAL
+
+  - id: relacel.java.hardcoded-credentials.literal-key-material
+    languages: [java]
+    severity: ERROR
+    message: A password or signing key is passed to the API as a string written into the code. Load it from configuration or a secret store at run time.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: DriverManager.getConnection($URL, $USER, "...")
+      - pattern: $DATASOURCE.setPassword("...")
+      - pattern: new PasswordAuthentication($USER, "...".toCharArray())
+      - pattern: new SecretKeySpec("...".getBytes(...), ...)
+      - pattern: Algorithm.HMAC256("...")
+      - pattern: Algorithm.HMAC384("...")
+      - pattern: Algorithm.HMAC512("...")
+      - pattern: Keys.hmacShaKeyFor("...".getBytes(...))
+      - pattern: $BUILDER.signWith($ALG, "...")
+      - pattern: $PARSER.setSigningKey("...")
+
+  - id: relacel.java.insecure-randomness.util-random-secret
+    languages: [java]
+    severity: WARNING
+    message: java.util.Random, Math.random, ThreadLocalRandom and RandomStringUtils.random* are predictable, so a token, password or key made with them can be guessed. Use SecureRandom.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $TYPE $NAME = $VALUE;
+          - pattern: $NAME = $VALUE
+          - patterns:
+              - pattern-inside: |
+                  $RET $NAME(...) { ... }
+              - pattern: return $VALUE;
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(token|secret|password|passwd|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|reset_code|verificationcode|invitecode).*$
+      - metavariable-pattern:
+          metavariable: $VALUE
+          patterns:
+            - pattern-either:
+                - pattern: <... (Random $RND).$NEXT(...) ...>
+                - pattern: <... new Random(...).$NEXT(...) ...>
+                - pattern: <... Math.random() ...>
+                - pattern: <... ThreadLocalRandom.current().$NEXT(...) ...>
+                - patterns:
+                    - pattern: <... RandomStringUtils.$RS(...) ...>
+                    - metavariable-regex:
+                        metavariable: $RS
+                        regex: ^random\w*$
+
+  - id: relacel.java.open-redirect.redirect-to-request
+    languages: [java]
+    severity: WARNING
+    message: The response redirects to an address taken from the request, so a link to this site can send people anywhere. Allow only paths on this site (starting with one "/"), or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(redirect:)?(https?://[^/]+)?/[^/\\]
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.startsWith("/") && !$U.startsWith("//")
+              - pattern: $GUARD && $U.startsWith("/") && !$U.startsWith("//")
+              - pattern: $ALLOW.contains($U)
+              - pattern: isSafeRedirect($U)
+              - pattern: isLocalUrl($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP.sendRedirect($URL)
+              - pattern: $RESP.setHeader("Location", $URL)
+              - pattern: $RESP.addHeader("Location", $URL)
+              - pattern: '"redirect:" + $URL'
+              - pattern: new RedirectView($URL, ...)
+              - pattern: $BUILDER.location($URL)
+          - focus-metavariable: $URL
+
+  - id: relacel.java.xxe.parser-not-hardened
+    languages: [java]
+    severity: ERROR
+    message: This XML parser still processes DOCTYPEs and external entities, so a document can read local files or reach internal hosts. Set the disallow-doctype-decl feature to true (or turn off external entities and DTD support) before parsing.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: DocumentBuilderFactory.newInstance().newDocumentBuilder()
+      - pattern: SAXParserFactory.newInstance().newSAXParser()
+      - pattern: XMLInputFactory.newInstance().$CREATE(...)
+      - patterns:
+          - pattern-inside: |
+              $F = DocumentBuilderFactory.newInstance(...);
+              ...
+          - pattern: $F.newDocumentBuilder()
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.newInstance(...);
+              ...
+              $F.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.newInstance(...);
+              ...
+              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.newInstance(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+      - patterns:
+          - pattern-inside: |
+              $F = SAXParserFactory.newInstance(...);
+              ...
+          - pattern: $F.newSAXParser()
+          - pattern-not-inside: |
+              $F = SAXParserFactory.newInstance(...);
+              ...
+              $F.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.newInstance(...);
+              ...
+              $F.setFeature("http://xml.org/sax/features/external-general-entities", false);
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.newInstance(...);
+              ...
+              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $F = XMLInputFactory.newInstance(...);
+                  ...
+              - pattern-inside: |
+                  $F = XMLInputFactory.newFactory(...);
+                  ...
+          - pattern-either:
+              - pattern: $F.createXMLStreamReader(...)
+              - pattern: $F.createXMLEventReader(...)
+          - pattern-not-inside: |
+              $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+              ...
+          - pattern-not-inside: |
+              $F.setProperty("javax.xml.stream.supportDTD", false);
+              ...
+          - pattern-not-inside: |
+              $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+              ...
+      - patterns:
+          - pattern-inside: |
+              $F = TransformerFactory.newInstance(...);
+              ...
+          - pattern: $F.newTransformer(...)
+          - pattern-not-inside: |
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $B = new SAXBuilder(...);
+                  ...
+              - pattern-inside: |
+                  $B = new SAXReader(...);
+                  ...
+          - pattern-either:
+              - pattern: $B.build(...)
+              - pattern: $B.read(...)
+          - pattern-not-inside: |
+              $B.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+              ...
+
+  - id: relacel.java.code-injection.script-eval
+    languages: [java]
+    severity: ERROR
+    message: A script built at run time is evaluated (ScriptEngine, Groovy or MVEL), which runs it as code with the application's rights. Run only fixed scripts and pass data in as bindings.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: (ScriptEngine $ENGINE).eval($CODE, ...)
+          - pattern: $MANAGER.getEngineByName(...).eval($CODE, ...)
+          - pattern: new GroovyShell(...).evaluate($CODE, ...)
+          - pattern: (GroovyShell $SHELL).evaluate($CODE, ...)
+          - pattern: (GroovyShell $SHELL).parse($CODE, ...)
+          - pattern: MVEL.eval($CODE, ...)
+          - pattern: MVEL.compileExpression($CODE, ...)
+      - metavariable-pattern:
+          metavariable: $CODE
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.java.code-injection.expression-language
+    languages: [java]
+    severity: ERROR
+    message: Request data is parsed as an expression (SpEL, OGNL, JEXL or EL), which can call arbitrary methods on the server. Keep expressions fixed and pass request data in as variables.
+    metadata: {relacel-class: code-injection, relacel-severity: critical, cwe: ["CWE-917"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (ExpressionParser $P).parseExpression($EXPR, ...)
+              - pattern: new SpelExpressionParser().parseExpression($EXPR, ...)
+              - pattern: Ognl.parseExpression($EXPR)
+              - pattern: Ognl.getValue($EXPR, ...)
+              - pattern: $JEXL.createExpression($EXPR)
+              - pattern: $JEXL.createScript($EXPR)
+              - pattern: (ELProcessor $EL).eval($EXPR)
+              - pattern: $FACTORY.createValueExpression($CTX, $EXPR, ...)
+          - focus-metavariable: $EXPR
+
+  - id: relacel.java.template-injection.request-template
+    languages: [java]
+    severity: ERROR
+    message: Request data is used as template source (Velocity, FreeMarker, Thymeleaf or Pebble), so it can run code on the server. Keep templates fixed and pass request data in as model values.
+    metadata: {relacel-class: template-injection, relacel-severity: critical, cwe: ["CWE-1336"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Velocity.evaluate($CTX, $WRITER, $TAG, $TEMPLATE)
+              - pattern: (VelocityEngine $VE).evaluate($CTX, $WRITER, $TAG, $TEMPLATE)
+              - pattern: new Template($NAME, $TEMPLATE, ...)
+              - pattern: (PebbleEngine $PE).getLiteralTemplate($TEMPLATE)
+              - patterns:
+                  - pattern: $ENGINE.process($TEMPLATE, ...)
+                  - metavariable-regex:
+                      metavariable: $ENGINE
+                      regex: (?i)^.*template.*engine.*$
+          - focus-metavariable: $TEMPLATE
+
+  - id: relacel.java.tls-verification-disabled.trust-all
+    languages: [java]
+    severity: ERROR
+    message: Certificate or host name checks are turned off (a trust-all TrustManager or a HostnameVerifier that accepts everything), so anyone on the network can read and change the traffic. Keep the default checks and add the CA to a trust store if needed.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: |
+          void checkServerTrusted(...) {}
+      - pattern: |
+          X509Certificate[] getAcceptedIssuers() { return null; }
+      - pattern: |
+          boolean verify(String $HOST, SSLSession $SESSION) { return true; }
+      - pattern: $X.setHostnameVerifier(($HOST, $SESSION) -> true)
+      - pattern: HttpsURLConnection.setDefaultHostnameVerifier(($HOST, $SESSION) -> true)
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: new NoopHostnameVerifier()
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+      - pattern: TrustAllStrategy.INSTANCE
+      - pattern: new TrustAllStrategy()
+      - pattern: InsecureTrustManagerFactory.INSTANCE
+
+  - id: relacel.java.insecure-cookie.flags-missing
+    languages: [java]
+    severity: WARNING
+    message: A session or auth cookie is sent without Secure or HttpOnly, so it can travel over plain HTTP or be read by page scripts. Call setSecure(true) and setHttpOnly(true) (or secure(true) and httpOnly(true) on ResponseCookie).
+    metadata: {relacel-class: insecure-cookie, relacel-severity: medium, cwe: ["CWE-614", "CWE-1004"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  Cookie $C = new Cookie($COOKIE, $VALUE);
+                  ...
+              - pattern: $RESP.addCookie($C);
+              - pattern-not-inside: |
+                  Cookie $C = new Cookie($COOKIE, $VALUE);
+                  ...
+                  $C.setSecure($S);
+                  ...
+          - patterns:
+              - pattern-inside: |
+                  Cookie $C = new Cookie($COOKIE, $VALUE);
+                  ...
+              - pattern: $RESP.addCookie($C);
+              - pattern-not-inside: |
+                  Cookie $C = new Cookie($COOKIE, $VALUE);
+                  ...
+                  $C.setHttpOnly($H);
+                  ...
+          - patterns:
+              - pattern-inside: |
+                  Cookie $C = new Cookie($COOKIE, $VALUE);
+                  ...
+              - pattern-either:
+                  - pattern: $C.setSecure(false);
+                  - pattern: $C.setHttpOnly(false);
+          - patterns:
+              - pattern: $CHAIN.build()
+              - metavariable-pattern:
+                  metavariable: $CHAIN
+                  pattern: <... ResponseCookie.from($COOKIE, ...) ...>
+              - pattern-not: <... $A.secure(true) ...>
+          - patterns:
+              - pattern: $CHAIN.build()
+              - metavariable-pattern:
+                  metavariable: $CHAIN
+                  pattern: <... ResponseCookie.from($COOKIE, ...) ...>
+              - pattern-not: <... $A.httpOnly(true) ...>
+      - metavariable-regex:
+          metavariable: $COOKIE
+          regex: (?i)^.*(sess|sid|auth|token|jwt|login|remember).*$
+
+  - id: relacel.java.cors-misconfiguration.any-origin-credentials
+    languages: [java]
+    severity: ERROR
+    message: CORS accepts any origin while allowing credentials, so any website can make signed-in requests and read the answers. List the allowed origins explicitly.
+    metadata: {relacel-class: cors-misconfiguration, relacel-severity: high, cwe: ["CWE-942"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: '@CrossOrigin(..., originPatterns = "*", ..., allowCredentials = "true", ...)'
+      - patterns:
+          - pattern: $REG.allowCredentials(true)
+          - metavariable-pattern:
+              metavariable: $REG
+              pattern: <... $X.allowedOriginPatterns("*") ...>
+      - patterns:
+          - pattern: $CFG.setAllowCredentials(true);
+          - pattern-either:
+              - pattern-inside: |
+                  $CFG.addAllowedOriginPattern("*");
+                  ...
+              - pattern-inside: |
+                  $CFG.setAllowedOriginPatterns(List.of("*"));
+                  ...
+              - pattern-inside: |
+                  $CFG.setAllowedOriginPatterns(Arrays.asList("*"));
+                  ...
+              - pattern-inside: |
+                  $CFG.setAllowCredentials(true);
+                  ...
+                  $CFG.addAllowedOriginPattern("*");
+              - pattern-inside: |
+                  $CFG.setAllowCredentials(true);
+                  ...
+                  $CFG.setAllowedOriginPatterns(List.of("*"));
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP.setHeader("$HEADER", $REQ.getHeader("Origin"))
+              - pattern: $RESP.addHeader("$HEADER", $REQ.getHeader("Origin"))
+              - patterns:
+                  - pattern-inside: |
+                      String $ORIGIN = $REQ.getHeader("Origin");
+                      ...
+                  - pattern-either:
+                      - pattern: $RESP.setHeader("$HEADER", $ORIGIN)
+                      - pattern: $RESP.addHeader("$HEADER", $ORIGIN)
+                  - pattern-not-inside: |
+                      if (<... $ALLOW.contains($ORIGIN) ...>) { ... }
+          - metavariable-regex:
+              metavariable: $HEADER
+              regex: (?i)^access-control-allow-origin$
+
+  - id: relacel.java.jwt-misuse.unverified-token
+    languages: [java]
+    severity: ERROR
+    message: The token is accepted without a valid signature (alg "none", unsigned parsing or plain JWTs), so forged tokens pass. Parse only signed tokens with a key (parseSignedClaims or parseClaimsJws) and a fixed algorithm.
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: Algorithm.none()
+      - pattern: $PARSER.parseClaimsJwt(...)
+      - pattern: $PARSER.parseUnsecuredClaims(...)
+      - pattern: $BUILDER.unsecured()
+      - pattern: PlainJWT.parse(...)
+      - patterns:
+          - pattern: $PARSER.parse($TOKEN)
+          - metavariable-pattern:
+              metavariable: $PARSER
+              patterns:
+                - pattern-either:
+                    - pattern: <... Jwts.parser() ...>
+                    - pattern: <... Jwts.parserBuilder() ...>
+
+  - id: relacel.java.nosql-injection.mongo-built-query
+    languages: [java]
+    severity: ERROR
+    message: A MongoDB query or $where script is built from values that are not constant, so they can add operators or JavaScript. Build the query with Filters (Filters.eq and friends) and pass values as data.
+    metadata: {relacel-class: nosql-injection, relacel-severity: high, cwe: ["CWE-943"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: String.format($FMT, ..., $X, ...)
+              - pattern: $FMT.formatted(..., $X, ...)
+              - pattern: $SB.append($X)
+              - pattern: '"...".concat($X)'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: Integer.parseInt(...)
+                - pattern-not: Long.parseLong(...)
+                - pattern-not: LdapEncoder.filterEncode(...)
+                - pattern-not: Filter.encodeValue(...)
+                - pattern-not: $ENC.encodeForLDAP(...)
+                - pattern-not: $ENC.encodeForSQL(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+L?$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $PARAM, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $PARAM, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestHeader|RequestBody|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Filters.where($QUERY)
+              - pattern: new BasicDBObject("$where", $QUERY)
+              - pattern: new Document("$where", $QUERY)
+              - pattern: $DOC.append("$where", $QUERY)
+              - pattern: Document.parse($QUERY)
+              - pattern: BasicDBObject.parse($QUERY)
+              - pattern: new BasicQuery($QUERY, ...)
+          - focus-metavariable: $QUERY

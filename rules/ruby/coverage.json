@@ -1,0 +1,22 @@
+{
+  "pack": "ruby",
+  "kind": "code",
+  "languages": ["ruby"],
+  "classes": {
+    "sql-injection": ["relacel.ruby.sql-injection.request-data-in-query", "relacel.ruby.sql-injection.interpolated-query"],
+    "command-injection": ["relacel.ruby.command-injection.request-data-in-command", "relacel.ruby.command-injection.interpolated-command"],
+    "ldap-injection": ["relacel.ruby.ldap-injection.request-data-in-filter"],
+    "xpath-injection": ["relacel.ruby.xpath-injection.request-data-in-xpath"],
+    "xss": ["relacel.ruby.xss.html-safe-or-raw", "relacel.ruby.xss.request-data-in-link-href"],
+    "path-traversal": ["relacel.ruby.path-traversal.request-data-in-file-path"],
+    "ssrf": ["relacel.ruby.ssrf.request-data-in-url"],
+    "deserialization": ["relacel.ruby.deserialization.unsafe-load"],
+    "weak-crypto": ["relacel.ruby.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.ruby.weak-hash.weak-digest-for-secret"],
+    "hardcoded-credentials": ["relacel.ruby.hardcoded-credentials.assigned-secret"],
+    "insecure-randomness": ["relacel.ruby.insecure-randomness.weak-random-for-secret"],
+    "open-redirect": ["relacel.ruby.open-redirect.request-data-in-redirect"],
+    "xxe": ["relacel.ruby.xxe.entity-expansion-enabled"],
+    "code-injection": ["relacel.ruby.code-injection.eval-dynamic-string", "relacel.ruby.code-injection.request-data-chooses-method"]
+  }
+}

@@ -1,0 +1,7 @@
+PODS:
+  - AFNetworking (2.5.1)
+
+DEPENDENCIES:
+  - AFNetworking (= 2.5.1)
+
+COCOAPODS: 1.11.3

@@ -1,0 +1,16 @@
+{
+  "name": "relacel-action",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Relacel security scanning in your own CI: dependencies, code, secrets and infrastructure, sent to Relacel for triage and release gates.",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSES.md",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:rules": "node --test test/rules.test.mjs",
+    "scan:local": "node src/main.mjs"
+  }
+}

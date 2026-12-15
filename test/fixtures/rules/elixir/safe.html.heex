@@ -1,0 +1,7 @@
+<section class="profile">
+  <h1><%= @user.name %></h1>
+  <div class="bio"><%= @user.bio %></div>
+  <div class="about"><%= raw HtmlSanitizeEx.basic_html(@user.about) %></div>
+  <p class="note">{@note}</p>
+  <hr><%= raw "<span class=\"sep\"></span>" %>
+</section>

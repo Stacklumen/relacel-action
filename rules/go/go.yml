@@ -1,0 +1,1157 @@
+# Relacel rule pack: Go. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.go.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.go.sql-injection.built-query
+    languages: [go]
+    severity: ERROR
+    message: A SQL query is built by joining or formatting values into the string. Use placeholders ($1 or ?) and pass the values as arguments.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: fmt.Sprintf($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: strconv.Itoa(...)
+                - pattern-not: strconv.FormatInt(...)
+                - pattern-not: pq.QuoteIdentifier(...)
+                - pattern-not: pq.QuoteLiteral(...)
+                - pattern-not: ldap.EscapeFilter(...)
+                - pattern-not: shellescape.Quote(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: strconv.Itoa(...)
+          - pattern: strconv.FormatInt(...)
+          - pattern: pq.QuoteIdentifier(...)
+          - pattern: pq.QuoteLiteral(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $DB.$METHOD($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(Query|QueryRow|Exec|Prepare|Queryx|QueryRowx|MustExec|Raw|Where|Or|Not|Order|Group|Having|Joins)$
+              - patterns:
+                  - pattern: $DB.$METHOD($CTX, $SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(QueryContext|QueryRowContext|ExecContext|PrepareContext|QueryxContext|Query|QueryRow|Exec|Select|Get)$
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: (?i)^(&\w+|.*ctx.*|.*context.*)$
+              - patterns:
+                  - pattern: $DB.$METHOD($CTX, $DEST, $SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(SelectContext|GetContext)$
+          - metavariable-pattern:
+              metavariable: $SQL
+              patterns:
+                - pattern-not: '"..."'
+          - focus-metavariable: $SQL
+
+  - id: relacel.go.command-injection.shell-command
+    languages: [go]
+    severity: ERROR
+    message: A command line built from values that are not constant is run through a shell, so the values can add their own commands. Run the program directly with exec.Command and separate arguments.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: fmt.Sprintf($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: strconv.Itoa(...)
+                - pattern-not: strconv.FormatInt(...)
+                - pattern-not: pq.QuoteIdentifier(...)
+                - pattern-not: pq.QuoteLiteral(...)
+                - pattern-not: ldap.EscapeFilter(...)
+                - pattern-not: shellescape.Quote(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - pattern: shellescape.Quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command("$SHELL", "$FLAG", $CMD, ...)
+              - pattern: exec.CommandContext($CTX, "$SHELL", "$FLAG", $CMD, ...)
+          - metavariable-regex:
+              metavariable: $SHELL
+              regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)$
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^(-c|/c|/C|-Command)$
+          - focus-metavariable: $CMD
+
+  - id: relacel.go.command-injection.request-program
+    languages: [go]
+    severity: ERROR
+    message: The program to run is taken from the request, so a caller can run any program on the server. Map the request to a fixed list of programs instead.
+    metadata: {relacel-class: command-injection, relacel-severity: critical, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($BIN, ...)
+              - pattern: exec.CommandContext($CTX, $BIN, ...)
+              - pattern: syscall.Exec($BIN, ...)
+          - focus-metavariable: $BIN
+
+  - id: relacel.go.ldap-injection.built-filter
+    languages: [go]
+    severity: ERROR
+    message: An LDAP search filter is built from values that are not escaped, so they can change the filter. Escape each value with ldap.EscapeFilter first.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: fmt.Sprintf($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: strconv.Itoa(...)
+                - pattern-not: strconv.FormatInt(...)
+                - pattern-not: pq.QuoteIdentifier(...)
+                - pattern-not: pq.QuoteLiteral(...)
+                - pattern-not: ldap.EscapeFilter(...)
+                - pattern-not: shellescape.Quote(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - pattern: ldap.EscapeFilter(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: ldap.NewSearchRequest($BASE, $SCOPE, $DEREF, $SIZE, $TIME, $TYPES, $FILTER, ...)
+          - focus-metavariable: $FILTER
+
+  - id: relacel.go.xpath-injection.built-expression
+    languages: [go]
+    severity: ERROR
+    message: An XPath expression is built from values that are not constant, so they can change the query. Keep the expression constant and compare the values in Go code.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: fmt.Sprintf($FMT, ..., $X, ...)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: strconv.Itoa(...)
+                - pattern-not: strconv.FormatInt(...)
+                - pattern-not: pq.QuoteIdentifier(...)
+                - pattern-not: pq.QuoteLiteral(...)
+                - pattern-not: ldap.EscapeFilter(...)
+                - pattern-not: shellescape.Quote(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+$)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $PKG.$FN($DOC, $EXPR)
+                  - metavariable-regex:
+                      metavariable: $PKG
+                      regex: ^(xmlquery|htmlquery|jsonquery)$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(Find|FindOne|Query|QueryAll|FindEach|FindEachWithBreak)$
+              - pattern: xpath.Compile($EXPR)
+              - pattern: xpath.MustCompile($EXPR)
+              - pattern: $NODE.SelectElement($EXPR)
+              - pattern: $NODE.SelectElements($EXPR)
+          - focus-metavariable: $EXPR
+
+  - id: relacel.go.xss.unescaped-template-value
+    languages: [go]
+    severity: WARNING
+    message: A value built at run time is marked as trusted markup (template.HTML, JS or URL), so html/template writes it without escaping. Pass the plain string and let the template escape it.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: template.$TYPE($X)
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^(HTML|HTMLAttr|JS|JSStr|URL|CSS|Srcset)$
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.go.xss.text-template-response
+    languages: [go]
+    severity: ERROR
+    message: text/template does not escape HTML, and here it writes an HTTP response. Use html/template for anything sent to a browser.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          import "text/template"
+          ...
+      - pattern-either:
+          - pattern-inside: |
+              func $FUNC(..., $W http.ResponseWriter, ...) { ... }
+          - pattern-inside: |
+              func(..., $W http.ResponseWriter, ...) { ... }
+      - pattern-either:
+          - pattern: $TPL.Execute($W, ...)
+          - pattern: $TPL.ExecuteTemplate($W, ...)
+
+  - id: relacel.go.xss.response-from-request
+    languages: [go]
+    severity: ERROR
+    message: Request data is written into the HTTP response without escaping (reflected XSS). Escape it with html.EscapeString, render it with html/template, or send it as JSON.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: html.EscapeString(...)
+          - pattern: template.HTMLEscapeString(...)
+          - pattern: template.HTMLEscaper(...)
+          - pattern: url.QueryEscape(...)
+          - pattern: url.PathEscape(...)
+          - pattern: strconv.Quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $W http.ResponseWriter, ...) { ... }
+              - pattern-inside: |
+                  func(..., $W http.ResponseWriter, ...) { ... }
+          - pattern-not-inside: |
+              $W.Header().Set("$CT", "=~/^(text\/plain|application\/json|application\/octet-stream)/");
+              ...
+          - pattern-either:
+              - pattern: fmt.Fprintf($W, ...)
+              - pattern: fmt.Fprint($W, ...)
+              - pattern: fmt.Fprintln($W, ...)
+              - pattern: $W.Write(...)
+              - pattern: io.WriteString($W, ...)
+
+  - id: relacel.go.path-traversal.request-file-path
+    languages: [go]
+    severity: ERROR
+    message: A file path is built from request data, so "../" can reach files outside the intended folder. Keep only filepath.Base of the value, or clean it as filepath.Clean("/"+name) and join it under a fixed folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: filepath.Base(...)
+          - pattern: path.Base(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($P, ...)
+              - pattern: filepath.IsLocal($P)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $PKG.$FN($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $PKG
+                      regex: ^(os|ioutil)$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(Open|OpenFile|ReadFile|WriteFile|Create|Remove|RemoveAll|ReadDir|Mkdir|MkdirAll|Rename|Chmod|Truncate)$
+              - pattern: http.ServeFile($W, $R, $PATH)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $FUNC(..., $GIN *gin.Context, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $GIN *gin.Context, ...) { ... }
+                  - pattern-either:
+                      - pattern: $GIN.File($PATH)
+                      - pattern: $GIN.FileAttachment($PATH, ...)
+          - focus-metavariable: $PATH
+
+  - id: relacel.go.ssrf.request-url
+    languages: [go]
+    severity: ERROR
+    message: A server-side request goes to an address taken from the request, so it can reach internal services. Check the host against an allowlist first, or keep the host fixed and escape the path parts.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $X'
+              - pattern: fmt.Sprintf("$PREFIX", ...)
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^https?://[^/%]+/
+      - pattern: url.PathEscape(...)
+      - pattern: url.QueryEscape(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW[$U.Hostname()]
+              - pattern: $ALLOW[$U.Host]
+              - pattern: slices.Contains($ALLOW, $U.Hostname())
+              - pattern: slices.Contains($ALLOW, $U.Host)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Get($URL)
+              - pattern: http.Head($URL)
+              - pattern: http.Post($URL, ...)
+              - pattern: http.PostForm($URL, ...)
+              - pattern: http.NewRequest($METHOD, $URL, ...)
+              - pattern: http.NewRequestWithContext($CTX, $METHOD, $URL, ...)
+              - pattern: net.Dial($NET, $URL)
+              - pattern: net.DialTimeout($NET, $URL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CLIENT.Get($URL)
+                      - pattern: $CLIENT.Head($URL)
+                      - pattern: $CLIENT.Post($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: (?i)^.*client$
+          - focus-metavariable: $URL
+
+  - id: relacel.go.deserialization.gob-untrusted
+    languages: [go]
+    severity: WARNING
+    message: encoding/gob is not hardened against hostile input, and here it decodes data from a request or network peer. Decode JSON (or protobuf) into a fixed struct with a size limit instead.
+    metadata: {relacel-class: deserialization, relacel-severity: medium, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+      - pattern: $LISTENER.Accept()
+    pattern-sinks:
+      - patterns:
+          - pattern: gob.NewDecoder($INPUT)
+          - focus-metavariable: $INPUT
+
+  - id: relacel.go.weak-crypto.broken-cipher
+    languages: [go]
+    severity: WARNING
+    message: DES, 3DES, RC4, Blowfish, CAST5, TEA, raw block encryption (ECB) and RSA keys under 2048 bits are broken or weak. Use AES-GCM (cipher.NewGCM) or ChaCha20-Poly1305, and RSA keys of 2048 bits or more.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: des.NewCipher(...)
+      - pattern: des.NewTripleDESCipher(...)
+      - pattern: rc4.NewCipher(...)
+      - pattern: blowfish.NewCipher(...)
+      - pattern: blowfish.NewSaltedCipher(...)
+      - pattern: cast5.NewCipher(...)
+      - pattern: tea.NewCipher(...)
+      - pattern: xtea.NewCipher(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $BLOCK, $ERR := aes.NewCipher(...)
+                  ...
+              - pattern-inside: |
+                  $BLOCK, $ERR = aes.NewCipher(...)
+                  ...
+          - pattern-either:
+              - pattern: $BLOCK.Encrypt($DST, $SRC)
+              - pattern: $BLOCK.Decrypt($DST, $SRC)
+      - patterns:
+          - pattern: rsa.GenerateKey($RAND, $BITS)
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+
+  - id: relacel.go.weak-crypto.legacy-tls-version
+    languages: [go]
+    severity: WARNING
+    message: The TLS configuration allows SSL 3.0, TLS 1.0 or TLS 1.1, which are deprecated and weak. Set MinVersion to tls.VersionTLS12 or higher.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: 'tls.Config{..., MinVersion: $V, ...}'
+          - pattern: $CFG.MinVersion = $V
+      - metavariable-regex:
+          metavariable: $V
+          regex: ^tls\.Version(SSL30|TLS10|TLS11)$
+
+  - id: relacel.go.weak-hash.md5-sha1
+    languages: [go]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+      - pattern: md4.New()
+      - pattern: ripemd160.New()
+
+  - id: relacel.go.hardcoded-credentials.assigned-secret
+    languages: [go]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $NAME = $LITERAL
+                  - pattern: $NAME := $LITERAL
+                  - pattern: $OBJ.$NAME = $LITERAL
+                  - pattern: '$TYPE{..., $NAME: $LITERAL, ...}'
+                  - pattern: $NAME = []byte($LITERAL)
+                  - pattern: $NAME := []byte($LITERAL)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^[\w]*?(password|passwd|pwd|secret|secretkey|secret_key|apikey|api_key|accesskey|access_key|privatekey|private_key|authtoken|auth_token|accesstoken|access_token|clientsecret|client_secret|signingkey|signing_key|jwtkey|jwt_key)$
+          - pattern: $TOKEN.SignedString([]byte($LITERAL))
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^\(?(?i:["`](?!(changeme|change-me|example|placeholder|password|secret|test|xxx+|\*+|<.*>|\$\{.*\}|\{\{.*\}\})["`])(?![^"`]*\s)(?!https?://)[^"`\s]{6,}["`])\)?$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^\(?["`](?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+["`])
+      - focus-metavariable: $LITERAL
+
+  - id: relacel.go.hardcoded-credentials.url-with-password
+    languages: [go]
+    severity: ERROR
+    message: A connection string with a password in it is written into the code. Build it from configuration or read the whole string from the environment.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: '"$URL"'
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^[a-zA-Z][a-zA-Z0-9+.-]*://[^/:@\s]+:(?!(password|pass|changeme|secret|\*+|x+|<[^>]*>|\$\{[^}]*\}|%s|%v)@)[^/@\s]{3,}@(?!(localhost|127\.0\.0\.1|0\.0\.0\.0)([:/]|$))
+
+  - id: relacel.go.insecure-randomness.math-rand-secret
+    languages: [go]
+    severity: WARNING
+    message: math/rand is predictable, so a token, password or key made with it can be guessed. Use crypto/rand (rand.Read or rand.Text).
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import "math/rand"
+              ...
+          - pattern-inside: |
+              import "math/rand/v2"
+              ...
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $NAME := <... rand.$FN(...) ...>
+                  - pattern: $NAME = <... rand.$FN(...) ...>
+                  - pattern: '$TYPE{..., $NAME: <... rand.$FN(...) ...>, ...}'
+          - patterns:
+              - pattern-inside: |
+                  func $NAME(...) $RET { ... }
+              - pattern: rand.$FN(...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(token|secret|password|passwd|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|reset_code|verificationcode|invitecode).*$
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(Int|Intn|IntN|Int31|Int31n|Int32|Int32N|Int63|Int63n|Int64|Int64N|Uint32|Uint64|N|Read|Perm|Shuffle)$
+
+  - id: relacel.go.open-redirect.redirect-to-request
+    languages: [go]
+    severity: WARNING
+    message: The response redirects to an address taken from the request, so a link to this site can send people anywhere. Allow only paths on this site (starting with one "/"), or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $X'
+              - pattern: fmt.Sprintf("$PREFIX", ...)
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(https?://[^/%]+)?/[^/\\%]
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($U, "/") && !strings.HasPrefix($U, "//")
+              - pattern: $ALLOW[$U]
+              - pattern: isSafeRedirect($U)
+              - pattern: isLocalURL($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Redirect($W, $R, $URL, $CODE)
+              - patterns:
+                  - pattern: $CTX.Redirect($CODE, $URL)
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(c|ctx|e|gc)$
+              - pattern: $W.Header().Set("Location", $URL)
+          - focus-metavariable: $URL
+
+  - id: relacel.go.xxe.libxml-entities
+    languages: [go]
+    severity: ERROR
+    message: The libxml2 parser is told to expand entities or load external DTDs, so a document can read local files or reach internal hosts. Leave XMLParseNoEnt and XMLParseDTDLoad off (encoding/xml is safe here).
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: parser.XMLParseNoEnt
+          - pattern: parser.XMLParseDTDLoad
+      - pattern-not-inside: $OPTS &^ $FLAG
+
+  - id: relacel.go.code-injection.request-evaluated
+    languages: [go]
+    severity: ERROR
+    message: Request data is run as code by an embedded interpreter, expression engine or plugin loader. Map the request to fixed operations, or evaluate only constant expressions with request data passed in as variables.
+    metadata: {relacel-class: code-injection, relacel-severity: critical, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $INTERP.Eval($CODE)
+              - pattern: $INTERP.EvalWithContext($CTX, $CODE)
+              - pattern: $VM.RunString($CODE)
+              - pattern: $VM.RunScript($NAME, $CODE)
+              - pattern: govaluate.NewEvaluableExpression($CODE)
+              - pattern: expr.Compile($CODE, ...)
+              - pattern: expr.Eval($CODE, ...)
+              - pattern: plugin.Open($CODE)
+          - focus-metavariable: $CODE
+
+  - id: relacel.go.template-injection.request-template
+    languages: [go]
+    severity: ERROR
+    message: Request data is parsed as a Go template, so it can call methods on the data passed to it and read what it should not. Keep templates fixed and pass request data in as values.
+    metadata: {relacel-class: template-injection, relacel-severity: high, cwe: ["CWE-1336"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.FormValue(...)
+          - pattern: $REQ.PostFormValue(...)
+          - pattern: $REQ.URL.Query()
+          - pattern: $REQ.URL.RawQuery
+          - pattern: $REQ.PathValue(...)
+          - pattern: $ECHO.QueryParam(...)
+          - pattern: $ECHO.QueryParams()
+          - pattern: mux.Vars(...)
+          - pattern: chi.URLParam(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $REQ *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $REQ *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $REQ.URL.Path
+              - pattern: $REQ.Header.Get(...)
+              - pattern: $REQ.Header
+              - pattern: $REQ.Form
+              - pattern: $REQ.PostForm
+              - pattern: $REQ.Body
+              - pattern: $REQ.Cookie(...)
+              - pattern: $REQ.Referer()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $FUNC(..., $GIN *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $GIN *gin.Context, ...) { ... }
+          - pattern-either:
+              - pattern: $GIN.Query(...)
+              - pattern: $GIN.DefaultQuery(...)
+              - pattern: $GIN.QueryArray(...)
+              - pattern: $GIN.Param(...)
+              - pattern: $GIN.PostForm(...)
+              - pattern: $GIN.DefaultPostForm(...)
+              - pattern: $GIN.GetHeader(...)
+              - pattern: $GIN.GetRawData()
+              - pattern: $GIN.Request.Body
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: template.New(...).Parse($TEXT)
+              - pattern: template.New(...).Funcs(...).Parse($TEXT)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $TPL := template.New(...)
+                          ...
+                      - pattern-inside: |
+                          $TPL := template.New(...).Funcs(...)
+                          ...
+                  - pattern: $TPL.Parse($TEXT)
+          - focus-metavariable: $TEXT
+
+  - id: relacel.go.tls-verification-disabled.insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Remove InsecureSkipVerify and add the CA to RootCAs if needed.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+      - pattern: $CFG.InsecureSkipVerify = true
+
+  - id: relacel.go.insecure-cookie.flags-missing
+    languages: [go]
+    severity: WARNING
+    message: A session or auth cookie is set without Secure or HttpOnly, so it can travel over plain HTTP or be read by page scripts. Set Secure and HttpOnly to true.
+    metadata: {relacel-class: insecure-cookie, relacel-severity: medium, cwe: ["CWE-614", "CWE-1004"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: 'http.Cookie{..., Name: $COOKIE, ...}'
+              - pattern-not: 'http.Cookie{..., Secure: $SECURE, ...}'
+          - patterns:
+              - pattern: 'http.Cookie{..., Name: $COOKIE, ...}'
+              - pattern-not: 'http.Cookie{..., HttpOnly: $HTTPONLY, ...}'
+          - pattern: 'http.Cookie{..., Name: $COOKIE, ..., Secure: false, ...}'
+          - pattern: 'http.Cookie{..., Name: $COOKIE, ..., HttpOnly: false, ...}'
+          - pattern: $GIN.SetCookie($COOKIE, $VALUE, $AGE, $PATH, $DOMAIN, false, $HTTPONLY)
+          - pattern: $GIN.SetCookie($COOKIE, $VALUE, $AGE, $PATH, $DOMAIN, $SECURE, false)
+      - metavariable-regex:
+          metavariable: $COOKIE
+          regex: (?i)^.*(sess|sid|auth|token|jwt|login|remember).*$
+
+  - id: relacel.go.cors-misconfiguration.any-origin-credentials
+    languages: [go]
+    severity: ERROR
+    message: CORS accepts any origin while allowing credentials, so any website can make signed-in requests and read the answers. List the allowed origins explicitly.
+    metadata: {relacel-class: cors-misconfiguration, relacel-severity: high, cwe: ["CWE-942"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: 'cors.Options{..., AllowedOrigins: []string{"*"}, ..., AllowCredentials: true, ...}'
+      - pattern: 'cors.Options{..., AllowOriginFunc: func($O string) bool { return true }, ..., AllowCredentials: true, ...}'
+      - pattern: 'cors.Config{..., AllowAllOrigins: true, ..., AllowCredentials: true, ...}'
+      - pattern: 'cors.Config{..., AllowOriginFunc: func($O string) bool { return true }, ..., AllowCredentials: true, ...}'
+      - patterns:
+          - pattern-either:
+              - pattern: $W.Header().Set("$HEADER", $R.Header.Get("Origin"))
+              - patterns:
+                  - pattern-inside: |
+                      $ORIGIN := $R.Header.Get("Origin")
+                      ...
+                  - pattern: $W.Header().Set("$HEADER", $ORIGIN)
+                  - pattern-not-inside: |
+                      if <... $ALLOW[$ORIGIN] ...> { ... }
+                  - pattern-not-inside: |
+                      if <... slices.Contains($ALLOW, $ORIGIN) ...> { ... }
+          - metavariable-regex:
+              metavariable: $HEADER
+              regex: (?i)^access-control-allow-origin$
+
+  - id: relacel.go.jwt-misuse.unverified-token
+    languages: [go]
+    severity: ERROR
+    message: The token is read without checking its signature or its algorithm, so forged tokens can pass. Parse with a key function that checks token.Method, or with jwt.WithValidMethods, and never accept "none".
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: jwt.UnsafeAllowNoneSignatureType
+      - pattern: $PARSER.ParseUnverified(...)
+      - patterns:
+          - pattern-either:
+              - pattern: 'jwt.Parse($TOKEN, func($T *jwt.Token) ($R1, $R2) { return $KEY, nil })'
+              - pattern: 'jwt.ParseWithClaims($TOKEN, $CLAIMS, func($T *jwt.Token) ($R1, $R2) { return $KEY, nil })'
+          - pattern-not: 'jwt.Parse($TOKEN, $KEYFUNC, ..., jwt.WithValidMethods(...), ...)'
+          - pattern-not: 'jwt.ParseWithClaims($TOKEN, $CLAIMS, $KEYFUNC, ..., jwt.WithValidMethods(...), ...)'
+
+  - id: relacel.go.nosql-injection.mongo-where
+    languages: [go]
+    severity: ERROR
+    message: A MongoDB $where clause is built at run time, so the server runs it as JavaScript and input can change it. Use ordinary query operators with the values passed as data.
+    metadata: {relacel-class: nosql-injection, relacel-severity: high, cwe: ["CWE-943"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: 'bson.M{..., "$where": $CODE, ...}'
+          - pattern: 'bson.E{Key: "$where", Value: $CODE}'
+          - pattern: 'bson.E{"$where", $CODE}'
+          - pattern: 'bson.D{..., {"$where", $CODE}, ...}'
+          - pattern: 'bson.D{..., {Key: "$where", Value: $CODE}, ...}'
+      - metavariable-pattern:
+          metavariable: $CODE
+          patterns:
+            - pattern-not: '"..."'

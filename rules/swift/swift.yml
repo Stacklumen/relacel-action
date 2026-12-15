@@ -1,0 +1,438 @@
+# Relacel rule pack: Swift. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.swift.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.swift.sql-injection.interpolated-query
+    languages: [swift]
+    severity: ERROR
+    message: A SQL statement is built with string interpolation, concatenation or String(format:). Bind the values as statement parameters (sqlite3_bind_*, GRDB arguments or SQL literals) instead.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: sqlite3_exec($DB, $SQL, ...)
+              - pattern: sqlite3_prepare($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v2($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v3($DB, $SQL, ...)
+              - pattern: '$DB.execute(sql: $SQL, ...)'
+              - pattern: '$DB.makeStatement(sql: $SQL)'
+              - pattern: '$T.fetchAll($DB, sql: $SQL, ...)'
+              - pattern: '$T.fetchOne($DB, sql: $SQL, ...)'
+              - pattern: '$T.fetchCursor($DB, sql: $SQL, ...)'
+              - pattern: '$T.fetchSet($DB, sql: $SQL, ...)'
+              - pattern: $DB.run($SQL, ...)
+              - pattern: $DB.prepare($SQL, ...)
+              - pattern: $DB.scalar($SQL, ...)
+          - metavariable-pattern:
+              metavariable: $SQL
+              pattern-either:
+                - pattern: '"...\(...)..."'
+                - pattern: $A + $B
+                - pattern: 'String(format: $F, ...)'
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: (?is).*\b(select|insert|update|delete|replace|drop|create|alter|pragma)\b
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $SQL = $BUILT
+                  ...
+              - pattern-inside: |
+                  var $SQL = $BUILT
+                  ...
+          - pattern-either:
+              - pattern: sqlite3_exec($DB, $SQL, ...)
+              - pattern: sqlite3_prepare($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v2($DB, $SQL, ...)
+              - pattern: sqlite3_prepare_v3($DB, $SQL, ...)
+              - pattern: '$DB.execute(sql: $SQL, ...)'
+              - pattern: '$DB.makeStatement(sql: $SQL)'
+              - pattern: '$T.fetchAll($DB, sql: $SQL, ...)'
+              - pattern: '$T.fetchOne($DB, sql: $SQL, ...)'
+              - pattern: $DB.run($SQL, ...)
+              - pattern: $DB.prepare($SQL, ...)
+          - metavariable-pattern:
+              metavariable: $BUILT
+              pattern-either:
+                - pattern: '"...\(...)..."'
+                - pattern: $A + $B
+                - pattern: 'String(format: $F, ...)'
+          - metavariable-regex:
+              metavariable: $BUILT
+              regex: (?is).*\b(select|insert|update|delete|replace|drop|create|alter|pragma)\b
+
+  - id: relacel.swift.sql-injection.predicate-format-string
+    languages: [swift]
+    severity: ERROR
+    message: 'An NSPredicate format string is built at run time, so input can change the query (and call methods through FUNCTION). Keep the format constant and pass values as arguments, as in NSPredicate(format: "name == %@", name).'
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-943"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: 'NSPredicate(format: $F, ...)'
+          - pattern: 'NSPredicate(format: $F, argumentArray: $ARGS)'
+      - pattern-not: 'NSPredicate(format: "...", ...)'
+      - pattern-not: 'NSPredicate(format: NSLocalizedString(...), ...)'
+
+  - id: relacel.swift.command-injection.shell-command
+    languages: [swift]
+    severity: ERROR
+    message: A command built at run time is run through a shell (sh -c or popen). Run the program directly with each value as its own entry in Process.arguments.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: '$P.arguments = ["-c", $CMD, ...]'
+          - pattern-not: '$P.arguments = ["-c", "...", ...]'
+      - patterns:
+          - pattern: '$P.arguments = ["-lc", $CMD, ...]'
+          - pattern-not: '$P.arguments = ["-lc", "...", ...]'
+      - patterns:
+          - pattern: 'Process.launchedProcess(launchPath: $SH, arguments: ["-c", $CMD, ...])'
+          - pattern-not: 'Process.launchedProcess(launchPath: $SH, arguments: ["-c", "...", ...])'
+      - patterns:
+          - pattern: popen($CMD, ...)
+          - pattern-not: popen("...", ...)
+      - patterns:
+          - pattern: system($CMD)
+          - pattern-not: system("...")
+
+  - id: relacel.swift.ldap-injection.built-filter
+    languages: [swift]
+    severity: ERROR
+    message: An LDAP search filter is built with interpolation or concatenation. Escape ( ) * \ and NUL in every value (RFC 4515) before it goes into the filter.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: ldap_search_ext_s($LD, $BASE, $SCOPE, $FILTER, ...)
+          - pattern: ldap_search_ext($LD, $BASE, $SCOPE, $FILTER, ...)
+          - pattern: ldap_search_s($LD, $BASE, $SCOPE, $FILTER, ...)
+          - pattern: ldap_search_st($LD, $BASE, $SCOPE, $FILTER, ...)
+          - pattern: ldap_search($LD, $BASE, $SCOPE, $FILTER, ...)
+      - metavariable-pattern:
+          metavariable: $FILTER
+          pattern-either:
+            - pattern: '"...\(...)..."'
+            - pattern: $A + $B
+            - pattern: 'String(format: $F, ...)'
+
+  - id: relacel.swift.xpath-injection.built-expression
+    languages: [swift]
+    severity: ERROR
+    message: An XPath expression is built with interpolation or concatenation. Check the value against a strict pattern, or select the nodes first and compare the value in code.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: '$D.nodes(forXPath: $X)'
+          - pattern: '$D.objects(forXQuery: $X, ...)'
+          - pattern: $D.xpath($X, ...)
+          - pattern: $D.at_xpath($X, ...)
+          - pattern: '$D.firstChild(xpath: $X)'
+      - metavariable-pattern:
+          metavariable: $X
+          pattern-either:
+            - pattern: '"...\(...)..."'
+            - pattern: $A + $B
+            - pattern: 'String(format: $F, ...)'
+
+  - id: relacel.swift.xss.webview-html-interpolation
+    languages: [swift]
+    severity: ERROR
+    message: HTML built with interpolation or concatenation is loaded into a web view, so any markup in the values runs as script. Load a fixed page and pass the data in with callAsyncJavaScript arguments, or escape every value.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: '$W.loadHTMLString($HTML, baseURL: $B)'
+          - pattern: '$W.load($HTML.data(using: $ENC)!, mimeType: "text/html", ...)'
+      - metavariable-pattern:
+          metavariable: $HTML
+          pattern-either:
+            - pattern: '"...\(...)..."'
+            - pattern: $A + $B
+            - pattern: 'String(format: $F, ...)'
+
+  - id: relacel.swift.xss.webview-javascript-interpolation
+    languages: [swift]
+    severity: ERROR
+    message: JavaScript built with interpolation or concatenation runs in a web view, so a quote in the value breaks out into script. Use callAsyncJavaScript with the values in its arguments dictionary.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79", "CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $W.evaluateJavaScript($JS, ...)
+          - pattern: $W.stringByEvaluatingJavaScript(from:$JS)
+      - metavariable-pattern:
+          metavariable: $JS
+          pattern-either:
+            - pattern: '"...\(...)..."'
+            - pattern: $A + $B
+            - pattern: 'String(format: $F, ...)'
+
+  - id: relacel.swift.path-traversal.request-path
+    languages: [swift]
+    severity: ERROR
+    message: A file path is built from a request or deep-link value, so ../ can reach any file. Keep only lastPathComponent and check the resolved path stays under the base folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $R.query[...]
+          - pattern: $R.query.get(...)
+          - pattern: $R.query.decode(...)
+          - pattern: $R.content.decode(...)
+          - pattern: $R.parameters.get(...)
+          - pattern: $C.queryItems
+    pattern-sinks:
+      - pattern-either:
+          - pattern: '$R.fileio.streamFile(at: $P, ...)'
+          - pattern: '$R.fileio.readFile(at: $P, ...)'
+          - pattern: '$R.fileio.collectFile(at: $P, ...)'
+          - pattern: '$FM.contents(atPath: $P)'
+          - pattern: '$FM.removeItem(atPath: $P)'
+          - pattern: '$FM.createFile(atPath: $P, ...)'
+          - pattern: '$FM.copyItem(atPath: $P, ...)'
+          - pattern: '$FM.moveItem(atPath: $P, ...)'
+          - pattern: '$FM.removeItem(at: $P)'
+          - pattern: 'String(contentsOfFile: $P, ...)'
+          - pattern: 'Data(contentsOf: URL(fileURLWithPath: $P, ...), ...)'
+          - pattern: 'FileHandle(forReadingAtPath: $P)'
+          - pattern: 'FileHandle(forWritingAtPath: $P)'
+          - pattern: 'FileHandle(forReadingFrom: $P)'
+          - pattern: '$D.write(toFile: $P, ...)'
+          - pattern: '$D.write(to: $P, ...)'
+    pattern-sanitizers:
+      - pattern: $X.lastPathComponent
+      - pattern: ($X as NSString).lastPathComponent
+
+  - id: relacel.swift.ssrf.request-url
+    languages: [swift]
+    severity: ERROR
+    message: An outbound request goes to an address taken from a request or deep link. Check the scheme and host against an allowlist before fetching it.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $R.query[...]
+          - pattern: $R.query.get(...)
+          - pattern: $R.query.decode(...)
+          - pattern: $R.content.decode(...)
+          - pattern: $R.parameters.get(...)
+          - pattern: $C.queryItems
+    pattern-sinks:
+      - pattern-either:
+          - pattern: $R.client.get(...)
+          - pattern: $R.client.post(...)
+          - pattern: $R.client.put(...)
+          - pattern: $R.client.delete(...)
+          - pattern: $R.client.patch(...)
+          - pattern: 'HTTPClientRequest(url: $U)'
+          - pattern: 'HTTPClient.Request(url: $U, ...)'
+          - pattern: '$S.dataTask(with: $U, ...)'
+          - pattern: '$S.downloadTask(with: $U, ...)'
+          - pattern: '$S.data(from: $U, ...)'
+          - pattern: '$S.data(for: $U, ...)'
+          - pattern: '$S.download(from: $U, ...)'
+          - pattern: '$S.bytes(from: $U, ...)'
+          - pattern: 'URLRequest(url: $U, ...)'
+          - pattern: 'Data(contentsOf: URL(string: $U)!, ...)'
+          - pattern: 'String(contentsOf: URL(string: $U)!, ...)'
+
+  - id: relacel.swift.deserialization.insecure-unarchiver
+    languages: [swift]
+    severity: ERROR
+    message: NSKeyedUnarchiver without secure coding (and NSUnarchiver) builds any class named in the archive. Use NSKeyedUnarchiver.unarchivedObject(ofClass:from:) or Codable.
+    metadata: {relacel-class: deserialization, relacel-severity: high, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: 'NSKeyedUnarchiver.unarchiveObject(with: $D)'
+      - pattern: 'NSKeyedUnarchiver.unarchiveObject(withFile: $F)'
+      - pattern: NSKeyedUnarchiver.unarchiveTopLevelObjectWithData($D)
+      - pattern: 'NSUnarchiver.unarchiveObject(with: $D)'
+      - pattern: 'NSKeyedUnarchiver(forReadingWith: $D)'
+      - pattern: $U.requiresSecureCoding = false
+
+  - id: relacel.swift.weak-crypto.broken-cipher
+    languages: [swift]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish, CAST and ECB mode are broken or weak. Use AES-GCM or ChaChaPoly from CryptoKit.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: CCCrypt($OP, $ALG, ...)
+              - pattern: CCCryptorCreate($OP, $ALG, ...)
+              - pattern: CCCryptorCreateWithMode($OP, $MODE, $ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: .*\bkCCAlgorithm(DES|3DES|RC2|RC4|Blowfish|CAST)\b
+      - patterns:
+          - pattern-either:
+              - pattern: CCCrypt($OP, $ALG, $OPTS, ...)
+              - pattern: CCCryptorCreate($OP, $ALG, $OPTS, ...)
+          - metavariable-regex:
+              metavariable: $OPTS
+              regex: .*\bkCCOptionECBMode\b
+      - patterns:
+          - pattern: CCCryptorCreateWithMode($OP, $MODE, ...)
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: .*\bkCCModeECB\b
+      - pattern: 'AES(key: $K, blockMode: ECB(), ...)'
+      - pattern: 'Blowfish(key: $K, ...)'
+
+  - id: relacel.swift.weak-hash.md5-sha1
+    languages: [swift]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security. Use SHA256 from CryptoKit, and a password hash (PBKDF2 with many rounds, scrypt or Argon2) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: CC_MD5(...)
+      - pattern: CC_MD5_Init(...)
+      - pattern: CC_MD4(...)
+      - pattern: CC_SHA1(...)
+      - pattern: CC_SHA1_Init(...)
+      - pattern: Insecure.MD5.hash(...)
+      - pattern: Insecure.SHA1.hash(...)
+      - pattern: Insecure.MD5()
+      - pattern: Insecure.SHA1()
+      - pattern: $X.md5()
+      - pattern: $X.sha1()
+
+  - id: relacel.swift.hardcoded-credentials.assigned-secret
+    languages: [swift]
+    severity: ERROR
+    message: A password, secret or key is written into the code, where anyone with the app binary can read it. Fetch it from your server at run time or store it in the Keychain.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: let $NAME = "$VALUE"
+              - pattern: var $NAME = "$VALUE"
+              - pattern: 'let $NAME: String = "$VALUE"'
+              - pattern: 'var $NAME: String = "$VALUE"'
+              - pattern: $OBJ.$NAME = "$VALUE"
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^(.*_)?.*(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|access_?token|client_?secret)$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|change-me|example|placeholder|xxx+|\*+|<.*>|\$\(.*\))$)(?![A-Za-z_.-]*(?i:pass|secret|token|key)[A-Za-z_.-]*$).{6,}$
+      - patterns:
+          - pattern: 'URLCredential(user: $U, password: "$VALUE", persistence: $P)'
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(|changeme|example|placeholder|xxx+|\*+)$).{4,}$
+
+  - id: relacel.swift.insecure-randomness.predictable-random-for-secret
+    languages: [swift]
+    severity: WARNING
+    message: rand, random, drand48 and the GameplayKit random sources are predictable. Use SecRandomCopyBytes or SystemRandomNumberGenerator (Int.random(in:)) for tokens, codes and keys.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: $NAME = $EXPR
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: '^(?:.*(?i:token|secret|password|passwd|nonce|salt|session).*|(?:|.*[^A-Za-z])(?:key|pin|otp|Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?|.*[a-z0-9](?:Key|Pin|Otp|KEY|PIN|OTP)(?:[^a-z].*)?)$'
+      - metavariable-pattern:
+          metavariable: $EXPR
+          pattern-either:
+            - pattern: rand()
+            - pattern: random()
+            - pattern: drand48()
+            - pattern: lrand48()
+            - pattern: GKRandomSource.sharedRandom()
+            - pattern: GKMersenneTwisterRandomSource(...)
+            - pattern: GKARC4RandomSource(...)
+            - pattern: GKLinearCongruentialRandomSource(...)
+            - pattern: GKRandomDistribution(...)
+
+  - id: relacel.swift.open-redirect.redirect-to-request
+    languages: [swift]
+    severity: WARNING
+    message: The app redirects to, or opens, an address taken from a request or deep link. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $R.query[...]
+          - pattern: $R.query.get(...)
+          - pattern: $R.query.decode(...)
+          - pattern: $R.content.decode(...)
+          - pattern: $R.parameters.get(...)
+          - pattern: $C.queryItems
+    pattern-sinks:
+      - pattern-either:
+          - pattern: '$R.redirect(to: $U, ...)'
+          - pattern: '$H.replaceOrAdd(name: .location, value: $U)'
+          - pattern: '$H.add(name: .location, value: $U)'
+          - pattern: UIApplication.shared.open($U, ...)
+          - pattern: UIApplication.shared.openURL($U)
+          - pattern: NSWorkspace.shared.open($U, ...)
+
+  - id: relacel.swift.xxe.external-entities-enabled
+    languages: [swift]
+    severity: ERROR
+    message: The XML parser is told to load external entities, which can read local files or reach internal hosts. Leave external entity loading off.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $P.shouldResolveExternalEntities = true
+      - patterns:
+          - pattern-either:
+              - pattern: 'XMLDocument(xmlString: $S, options: $O)'
+              - pattern: 'XMLDocument(data: $S, options: $O)'
+              - pattern: 'XMLDocument(contentsOf: $S, options: $O)'
+          - metavariable-regex:
+              metavariable: $O
+              regex: .*\b(nodeLoadExternalEntitiesAlways|nodeLoadExternalEntitiesSameOriginOnly)\b
+
+  - id: relacel.swift.code-injection.dynamic-script
+    languages: [swift]
+    severity: ERROR
+    message: Text built at run time is run as AppleScript, JavaScript or an NSExpression format, which runs any code it contains. Keep the script constant and pass values as arguments.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: 'NSAppleScript(source: $S)'
+          - pattern-not: 'NSAppleScript(source: "...")'
+      - patterns:
+          - pattern: 'NSExpression(format: $S, ...)'
+          - pattern-not: 'NSExpression(format: "...", ...)'
+      - patterns:
+          - pattern: $CTX.evaluateScript($S, ...)
+          - pattern-not: $CTX.evaluateScript("...", ...)
+          - pattern-not: '$CTX.evaluateScript(try String(contentsOf: Bundle.main.url(...)!), ...)'
+
+  - id: relacel.swift.tls-verification-disabled.trust-any-certificate
+    languages: [swift]
+    severity: ERROR
+    message: The server's certificate is accepted without being checked, so anyone on the network can read and change the traffic. Use .performDefaultHandling, or evaluate the trust (SecTrustEvaluateWithError) before accepting it.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: '$H(.useCredential, URLCredential(trust: $T))'
+          - pattern-not-inside: |
+              if SecTrustEvaluateWithError(...) { ... }
+          - pattern-not-inside: |
+              guard SecTrustEvaluateWithError(...) else { ... }
+              ...
+      - patterns:
+          - pattern: '(.useCredential, URLCredential(trust: $T))'
+          - pattern-not-inside: |
+              if SecTrustEvaluateWithError(...) { ... }
+          - pattern-not-inside: |
+              guard SecTrustEvaluateWithError(...) else { ... }
+              ...
+      - pattern: DisabledTrustEvaluator()
+      - pattern: DisabledEvaluator()
+
+  - id: relacel.swift.format-string.variable-format
+    languages: [swift]
+    severity: WARNING
+    message: A string built at run time is used as a format string, so % sequences in it read memory or crash the app. Pass it as an argument, as in NSLog("%@", message).
+    metadata: {relacel-class: format-string, relacel-severity: medium, cwe: ["CWE-134"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: NSLog($F)
+          - pattern-not: NSLog("...")
+      - patterns:
+          - pattern: 'String(format: $F)'
+          - pattern-not: 'String(format: "...")'
+          - pattern-not: 'String(format: NSLocalizedString(...))'
+      - patterns:
+          - pattern: 'NSString(format: $F)'
+          - pattern-not: 'NSString(format: "...")'

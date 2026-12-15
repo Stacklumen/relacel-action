@@ -1,0 +1,22 @@
+{
+  "pack": "csharp",
+  "kind": "code",
+  "languages": ["csharp"],
+  "classes": {
+    "sql-injection": ["relacel.csharp.sql-injection.built-query"],
+    "command-injection": ["relacel.csharp.command-injection.shell-command", "relacel.csharp.command-injection.request-program"],
+    "ldap-injection": ["relacel.csharp.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.csharp.xpath-injection.built-expression"],
+    "xss": ["relacel.csharp.xss.raw-html", "relacel.csharp.xss.response-from-request"],
+    "path-traversal": ["relacel.csharp.path-traversal.request-file-path"],
+    "ssrf": ["relacel.csharp.ssrf.request-url"],
+    "deserialization": ["relacel.csharp.deserialization.binary-formatter", "relacel.csharp.deserialization.type-name-handling"],
+    "weak-crypto": ["relacel.csharp.weak-crypto.broken-cipher", "relacel.csharp.weak-crypto.legacy-tls-protocol"],
+    "weak-hash": ["relacel.csharp.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.csharp.hardcoded-credentials.assigned-secret", "relacel.csharp.hardcoded-credentials.literal-key-material"],
+    "insecure-randomness": ["relacel.csharp.insecure-randomness.system-random-secret"],
+    "open-redirect": ["relacel.csharp.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.csharp.xxe.dtd-processing"],
+    "code-injection": ["relacel.csharp.code-injection.dynamic-code"]
+  }
+}

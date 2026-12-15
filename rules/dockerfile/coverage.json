@@ -1,0 +1,16 @@
+{
+  "pack": "dockerfile",
+  "kind": "iac",
+  "languages": ["dockerfile"],
+  "classes": {
+    "hardcoded-credentials": ["relacel.dockerfile.hardcoded-credentials.env-secret", "relacel.dockerfile.hardcoded-credentials.secret-build-arg", "relacel.dockerfile.hardcoded-credentials.copy-secret-file"],
+    "iac-public-access": "n/a: a Dockerfile describes an image, not who can reach the running service; exposure is set by the orchestrator, load balancer or cloud network rules, which the Kubernetes, Terraform and CloudFormation packs check.",
+    "iac-open-ingress": ["relacel.dockerfile.iac-open-ingress.expose-admin-port"],
+    "iac-encryption-disabled": "n/a: a Dockerfile has no setting for encryption at rest; disk and volume encryption belong to the host, orchestrator or cloud resources.",
+    "iac-privileged": ["relacel.dockerfile.iac-privileged.insecure-build-step"],
+    "iac-root-user": ["relacel.dockerfile.iac-root-user.user-root", "relacel.dockerfile.iac-root-user.missing-user"],
+    "iac-insecure-transport": ["relacel.dockerfile.iac-insecure-transport.plain-http-download"],
+    "iac-logging-disabled": "n/a: a Dockerfile cannot turn logging off; log drivers and audit logging are configured on the Docker daemon, orchestrator or cloud account.",
+    "iac-unpinned-image": ["relacel.dockerfile.iac-unpinned-image.base-image-unpinned"]
+  }
+}

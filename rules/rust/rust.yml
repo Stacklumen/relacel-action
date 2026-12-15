@@ -1,0 +1,639 @@
+# Relacel rule pack: Rust. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.rust.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.rust.sql-injection.format-query
+    languages: [rust]
+    severity: ERROR
+    message: A SQL query is built with format! or string concatenation and then run. Bind the values as query parameters (.bind(), params![]) instead.
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: format!($SQL, ...)
+              - pattern: $SQL.to_string() + $X
+              - pattern: $SQL.to_owned() + $X
+              - pattern: String::from($SQL) + $X
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: (?i)^r?#*"(\\?\s)*(select|insert|update|delete|with|replace|merge|create|drop|alter|truncate)\b
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: sqlx::query($Q)
+              - pattern: sqlx::query_as($Q)
+              - pattern: sqlx::query_as::<$DB, $ROW>($Q)
+              - pattern: sqlx::query_scalar($Q)
+              - pattern: sqlx::query_scalar::<$DB, $ROW>($Q)
+              - pattern: sqlx::raw_sql($Q)
+              - pattern: diesel::sql_query($Q)
+              - pattern: sql_query($Q)
+              - pattern: $C.execute($Q, ...)
+              - pattern: $C.execute_batch($Q)
+              - pattern: $C.batch_execute($Q)
+              - pattern: $C.simple_query($Q)
+              - pattern: $C.query($Q, ...)
+              - pattern: $C.query_one($Q, ...)
+              - pattern: $C.query_opt($Q, ...)
+              - pattern: $C.query_row($Q, ...)
+              - pattern: $C.query_map($Q, ...)
+              - pattern: $C.query_drop($Q)
+              - pattern: $C.prepare($Q)
+              - pattern: $C.prepare_cached($Q)
+          - focus-metavariable: $Q
+
+  - id: relacel.rust.command-injection.shell-command
+    languages: [rust]
+    severity: ERROR
+    message: A shell (sh -c, cmd /C) runs a command string that is not constant, so any value inside it can add commands. Run the program directly with Command::new(program).arg(value) and no shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $CMD::new($SH).arg($FLAG).arg($X)
+          - pattern: $CMD::new($SH).args([$FLAG, $X])
+          - pattern: $CMD::new($SH).args(&[$FLAG, $X])
+          - pattern: $CMD::new($SH).args(vec![$FLAG, $X])
+          - patterns:
+              - pattern-inside: |
+                  let mut $C = $CMD::new($SH);
+                  ...
+              - pattern-either:
+                  - pattern: $C.arg($FLAG).arg($X)
+                  - pattern: $C.args([$FLAG, $X])
+                  - pattern: $C.args(&[$FLAG, $X])
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^((std|tokio)::process::|process::)?Command$
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^"(sh|bash|zsh|dash|/bin/sh|/bin/bash|/usr/bin/bash|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+      - metavariable-regex:
+          metavariable: $FLAG
+          regex: ^"(-c|/C|/c|-Command|-command)"$
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+
+  - id: relacel.rust.command-injection.request-program
+    languages: [rust]
+    severity: ERROR
+    message: The program that Command runs is taken from the request. Choose the program from a fixed list and pass request values only as arguments.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: HttpRequest, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: &HttpRequest, ...) { ... }
+          - pattern-either:
+              - pattern: $P.query_string()
+              - pattern: $P.match_info()
+              - pattern: $P.uri()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Command::new($X)
+              - pattern: std::process::Command::new($X)
+              - pattern: tokio::process::Command::new($X)
+          - focus-metavariable: $X
+
+  - id: relacel.rust.ldap-injection.format-filter
+    languages: [rust]
+    severity: ERROR
+    message: An LDAP search filter is built with format! from values that are not escaped. Escape each value with ldap3::ldap_escape before it goes into the filter.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: format!($FILTER, ...)
+          - metavariable-regex:
+              metavariable: $FILTER
+              regex: ^r?#*"\s*\(.*=
+          - pattern-not: format!($FILTER, ..., ldap_escape(...), ...)
+          - pattern-not: format!($FILTER, ..., ldap3::ldap_escape(...), ...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $L.search($BASE, $SCOPE, $Q, ...)
+              - pattern: $L.streaming_search($BASE, $SCOPE, $Q, ...)
+          - focus-metavariable: $Q
+
+  - id: relacel.rust.xpath-injection.format-expression
+    languages: [rust]
+    severity: ERROR
+    message: An XPath expression is built with format! and then evaluated, so a value can change the query. Bind the value as an XPath variable (sxd_xpath Context::set_variable) instead.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: format!($XP, ...)
+          - metavariable-regex:
+              metavariable: $XP
+              regex: ^r?#*"\s*(\.?/|.*\[@)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: evaluate_xpath($DOC, $Q)
+              - pattern: sxd_xpath::evaluate_xpath($DOC, $Q)
+              - pattern: Factory::new().build($Q)
+              - pattern: $FACTORY.build($Q)
+              - pattern: $CTX.evaluate($Q)
+              - pattern: $NODE.findnodes($Q, ...)
+              - pattern: $NODE.findvalue($Q, ...)
+          - focus-metavariable: $Q
+
+  - id: relacel.rust.xss.html-response-from-request
+    languages: [rust]
+    severity: ERROR
+    message: Request data is written into an HTML response without escaping. Render it through an escaping template (askama, maud) or escape it with html_escape::encode_text first.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: HttpRequest, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: &HttpRequest, ...) { ... }
+          - pattern-either:
+              - pattern: $P.query_string()
+              - pattern: $P.match_info()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Html($X)
+              - pattern: axum::response::Html($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $B.content_type($CT).body($X)
+          - metavariable-regex:
+              metavariable: $CT
+              regex: (?i).*html
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: html_escape::encode_text(...)
+          - pattern: html_escape::encode_safe(...)
+          - pattern: encode_text(...)
+          - pattern: encode_safe(...)
+          - pattern: askama_escape::escape(...)
+          - pattern: v_htmlescape::escape(...)
+          - pattern: htmlescape::encode_minimal(...)
+          - pattern: ammonia::clean(...)
+
+  - id: relacel.rust.xss.pre-escaped-markup
+    languages: [rust]
+    severity: WARNING
+    message: maud's PreEscaped writes its argument into the page without escaping. Pass dynamic text as a normal value so maud escapes it, or clean HTML with ammonia::clean first.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: PreEscaped($X)
+          - pattern: maud::PreEscaped($X)
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: include_str!(...)
+            - pattern-not: ammonia::clean(...)
+            - pattern-not: '&ammonia::clean(...)'
+
+  - id: relacel.rust.xss.template-autoescape-off
+    languages: [rust]
+    severity: WARNING
+    message: Tera's HTML autoescaping is turned off, so every value a template prints is written raw. Leave autoescaping on and mark only trusted values with the safe filter.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $T.autoescape_on(vec![])
+      - pattern: Tera::one_off($SRC, $CTX, false)
+      - pattern: tera::Tera::one_off($SRC, $CTX, false)
+
+  - id: relacel.rust.path-traversal.request-path
+    languages: [rust]
+    severity: ERROR
+    message: A file is opened at a path taken from the request, so ../ or an absolute path can reach any file. Keep only the file name (Path::file_name) or canonicalize the path and check it stays under the base folder.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: HttpRequest, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: &HttpRequest, ...) { ... }
+          - pattern-either:
+              - pattern: $P.query_string()
+              - pattern: $P.match_info()
+              - pattern: $P.uri()
+    pattern-sinks:
+      - pattern-either:
+          - pattern: std::fs::$FN(...)
+          - pattern: fs::$FN(...)
+          - pattern: tokio::fs::$FN(...)
+          - pattern: File::open(...)
+          - pattern: File::create(...)
+          - pattern: std::fs::File::open(...)
+          - pattern: std::fs::File::create(...)
+          - pattern: tokio::fs::File::open(...)
+          - pattern: NamedFile::open(...)
+          - pattern: NamedFile::open_async(...)
+          - pattern: actix_files::NamedFile::open(...)
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $PATH.file_name()
+          - pattern: sanitize_filename::sanitize(...)
+
+  - id: relacel.rust.ssrf.request-url
+    languages: [rust]
+    severity: ERROR
+    message: An outbound HTTP request goes to an address taken from the request. Parse the URL and check its scheme and host against an allowlist first.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: HttpRequest, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: &HttpRequest, ...) { ... }
+          - pattern-either:
+              - pattern: $P.query_string()
+              - pattern: $P.match_info()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: reqwest::get($U)
+              - pattern: reqwest::blocking::get($U)
+              - pattern: ureq::get($U)
+              - pattern: ureq::post($U)
+              - pattern: ureq::put($U)
+              - pattern: ureq::delete($U)
+              - pattern: ureq::request($M, $U)
+              - pattern: surf::get($U)
+              - pattern: surf::post($U)
+              - pattern: isahc::get($U)
+              - pattern: isahc::get_async($U)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - pattern: $CLIENT.$METHOD($U)
+              - pattern: $CLIENT.request($M, $U)
+          - metavariable-regex:
+              metavariable: $CLIENT
+              regex: (?i).*(client|http|agent)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get|post|put|patch|delete|head)$
+          - focus-metavariable: $U
+
+  - id: relacel.rust.deserialization.bincode-unbounded
+    languages: [rust]
+    severity: WARNING
+    message: bincode's plain deserialize has no size limit, so a crafted length prefix in untrusted bytes can make it allocate until the process dies. Use bincode::DefaultOptions::new().with_limit(n) for data you do not control.
+    metadata: {relacel-class: deserialization, relacel-severity: medium, cwe: ["CWE-502", "CWE-770"], owasp: ["A08:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: bincode::deserialize(...)
+      - pattern: bincode::deserialize::<$T>(...)
+      - pattern: bincode::deserialize_from(...)
+      - pattern: bincode::deserialize_from::<$R, $T>(...)
+
+  - id: relacel.rust.weak-crypto.broken-cipher
+    languages: [rust]
+    severity: WARNING
+    message: DES, 3DES, RC4, Blowfish and ECB mode are broken or weak. Use an AEAD cipher such as AES-GCM (aes-gcm crate) or ChaCha20-Poly1305.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: openssl::symm::Cipher::$ALG()
+              - pattern: symm::Cipher::$ALG()
+              - pattern: Cipher::$ALG()
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(des_.*|.*_ecb|rc4|rc4_40|bf_.*|rc2_.*|cast5_.*|idea_.*|seed_.*)$
+      - pattern: Des::new(...)
+      - pattern: Des::new_from_slice(...)
+      - pattern: des::Des::new(...)
+      - pattern: des::Des::new_from_slice(...)
+      - pattern: TdesEde3::new(...)
+      - pattern: TdesEde3::new_from_slice(...)
+      - pattern: des::TdesEde3::new_from_slice(...)
+      - pattern: TdesEde2::new_from_slice(...)
+      - pattern: Rc4::new(...)
+      - pattern: rc4::Rc4::new(...)
+      - pattern: Blowfish::new_from_slice(...)
+      - pattern: blowfish::Blowfish::new_from_slice(...)
+      - pattern: ecb::Encryptor::<$C>::new(...)
+      - pattern: ecb::Encryptor::<$C>::new_from_slice(...)
+      - pattern: ecb::Decryptor::<$C>::new(...)
+      - pattern: ecb::Decryptor::<$C>::new_from_slice(...)
+      - pattern: Ecb::<$C, $P>::new_from_slices(...)
+      - pattern: type $A = Ecb<$C, $P>;
+      - pattern: type $A = ecb::Encryptor<$C>;
+      - pattern: type $A = ecb::Decryptor<$C>;
+
+  - id: relacel.rust.weak-hash.md5-sha1
+    languages: [rust]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security. Use SHA-256 or better (sha2), and a password hash (argon2, bcrypt, scrypt) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: md5::compute(...)
+      - pattern: md5::Context::new()
+      - pattern: Md5::new()
+      - pattern: md5::Md5::new()
+      - pattern: Md5::digest(...)
+      - pattern: md5::Md5::digest(...)
+      - pattern: Sha1::new()
+      - pattern: sha1::Sha1::new()
+      - pattern: Sha1::digest(...)
+      - pattern: sha1::Sha1::digest(...)
+      - pattern: sha1_smol::Sha1::from(...)
+      - pattern: sha1_smol::Sha1::new()
+      - pattern: MessageDigest::md5()
+      - pattern: MessageDigest::sha1()
+      - pattern: openssl::hash::MessageDigest::md5()
+      - pattern: openssl::hash::MessageDigest::sha1()
+      - pattern: openssl::sha::sha1(...)
+      - pattern: ring::digest::SHA1_FOR_LEGACY_USE_ONLY
+      - pattern: digest::SHA1_FOR_LEGACY_USE_ONLY
+
+  - id: relacel.rust.hardcoded-credentials.literal-secret
+    languages: [rust]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment (std::env::var) or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: 'const $NAME: $T = "$VALUE";'
+          - pattern: 'static $NAME: $T = "$VALUE";'
+          - pattern: let $NAME = "$VALUE";
+          - pattern: 'let $NAME: $T = "$VALUE";'
+          - pattern: let $NAME = "$VALUE".to_string();
+          - pattern: let $NAME = "$VALUE".to_owned();
+          - pattern: let $NAME = String::from("$VALUE");
+          - pattern: $BUILDER.$NAME("$VALUE")
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(.*_)?(password|passwd|pwd|secret|api_?key|access_?key|secret_?key|private_?key|auth_?token|client_?secret|bearer_auth)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(|changeme|change-me|example|placeholder|xxx+|\*+|<.*>|\$\{.*\})$).{6,}$
+
+  - id: relacel.rust.insecure-randomness.non-crypto-rng-for-secret
+    languages: [rust]
+    severity: WARNING
+    message: A token, key or password is made with a fast non-cryptographic generator (fastrand, SmallRng, PCG, xorshift, WyRand) whose output can be predicted. Use rand::rngs::OsRng or getrandom.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: let $NAME = <... fastrand::$FN ...>;
+          - pattern: 'let $NAME: $T = <... fastrand::$FN ...>;'
+          - patterns:
+              - pattern-inside: |
+                  let mut $RNG = $GEN::$INIT(...);
+                  ...
+              - pattern-either:
+                  - pattern: let $NAME = <... $RNG ...>;
+                  - pattern: 'let $NAME: $T = <... $RNG ...>;'
+              - metavariable-regex:
+                  metavariable: $GEN
+                  regex: ^(.*::)?(SmallRng|Pcg32|Pcg64|Pcg64Mcg|Lcg64Xsh32|XorShiftRng|Xoshiro256PlusPlus|Xoshiro256StarStar|WyRand|Rand32|Rand64|fastrand::Rng)$
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|api_?key|session|csrf).*
+
+  - id: relacel.rust.open-redirect.redirect-to-request
+    languages: [rust]
+    severity: WARNING
+    message: The response redirects to an address taken from the request. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: HttpRequest, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: &HttpRequest, ...) { ... }
+          - pattern-either:
+              - pattern: $P.query_string()
+              - pattern: $P.match_info()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Redirect::to($U)
+              - pattern: Redirect::temporary($U)
+              - pattern: Redirect::permanent($U)
+              - pattern: Redirect::see_other($U)
+              - pattern: Redirect::found($U)
+              - pattern: axum::response::Redirect::to($U)
+              - pattern: web::Redirect::to($U)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - pattern: $R.insert_header(($H, $U))
+              - pattern: $R.append_header(($H, $U))
+              - pattern: $R.header($H, $U)
+          - metavariable-regex:
+              metavariable: $H
+              regex: (?i).*(LOCATION|"location")
+          - focus-metavariable: $U
+
+  - id: relacel.rust.xxe.libxml2-entity-options
+    languages: [rust]
+    severity: ERROR
+    message: libxml2 is asked to substitute entities or load external DTDs (XML_PARSE_NOENT, XML_PARSE_DTDLOAD), which lets a document read local files or reach the network. Leave both options off for untrusted XML.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: xmlReadMemory($BUF, $LEN, $URL, $ENC, $OPTS)
+              - pattern: xmlReadFile($PATH, $ENC, $OPTS)
+              - pattern: xmlReadDoc($CUR, $URL, $ENC, $OPTS)
+              - pattern: xmlCtxtReadMemory($CTX, $BUF, $LEN, $URL, $ENC, $OPTS)
+              - pattern: xmlCtxtUseOptions($CTX, $OPTS)
+          - metavariable-regex:
+              metavariable: $OPTS
+              regex: .*XML_PARSE_(NOENT|DTDLOAD)
+      - pattern: xmlSubstituteEntitiesDefault(1)
+
+  - id: relacel.rust.code-injection.script-eval-from-request
+    languages: [rust]
+    severity: ERROR
+    message: Request data is run as code by an embedded script engine (rhai, mlua, boa, pyo3). Never evaluate request text; parse it as data or expose only fixed operations.
+    metadata: {relacel-class: code-injection, relacel-severity: critical, cwe: ["CWE-94"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              fn $F(..., $EX($P): $TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $EX
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fn $F(..., $P: $TY<$T>, ...) { ... }
+              - pattern-inside: |
+                  fn $F(..., $P: web::$TY<$T>, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(Query|Path|Form|Json)$
+          - pattern: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $ENGINE.eval($CODE)
+              - pattern: $ENGINE.eval::<$T>($CODE)
+              - pattern: $ENGINE.eval_expression::<$T>($CODE)
+              - pattern: $ENGINE.eval_with_scope::<$T>($SCOPE, $CODE)
+              - pattern: $ENGINE.run($CODE)
+              - pattern: $ENGINE.compile($CODE)
+              - pattern: $LUA.load($CODE)
+              - pattern: $PY.eval($CODE, ...)
+              - pattern: $PY.run($CODE, ...)
+              - pattern: $CTX.eval(Source::from_bytes($CODE))
+          - focus-metavariable: $CODE
+
+  - id: relacel.rust.tls-verification-disabled.accept-invalid-certs
+    languages: [rust]
+    severity: ERROR
+    message: TLS certificate or host name checks are turned off, so anyone on the network can read and change the traffic. Leave verification on and add a custom root certificate if one is needed.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $B.danger_accept_invalid_certs(true)
+      - pattern: $B.danger_accept_invalid_hostnames(true)
+      - pattern: $C.set_verify(SslVerifyMode::NONE)
+      - pattern: $C.set_verify(openssl::ssl::SslVerifyMode::NONE)
+
+  - id: relacel.rust.jwt-misuse.signature-validation-disabled
+    languages: [rust]
+    severity: ERROR
+    message: The JWT is read without checking its signature (or its expiry), so anyone can forge or replay a token. Decode with a key and a Validation that checks the signature and exp.
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: $V.insecure_disable_signature_validation()
+      - pattern: jsonwebtoken::dangerous_insecure_decode(...)
+      - pattern: jsonwebtoken::dangerous_insecure_decode::<$T>(...)
+      - pattern: dangerous_insecure_decode::<$T>(...)
+      - pattern: dangerous_insecure_decode(...)
+      - pattern: $V.validate_exp = false
+
+  - id: relacel.rust.memory-safety.dangling-cstring-pointer
+    languages: [rust]
+    severity: ERROR
+    message: The CString is a temporary that is freed at the end of this statement, so the saved pointer dangles. Keep the CString in its own variable and call as_ptr() where the pointer is used.
+    metadata: {relacel-class: memory-safety, relacel-severity: high, cwe: ["CWE-416"], owasp: ["A06:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: let $P = CString::new(...).unwrap().as_ptr();
+      - pattern: let $P = CString::new(...).expect(...).as_ptr();
+      - pattern: let $P = std::ffi::CString::new(...).unwrap().as_ptr();
+      - pattern: let $P = std::ffi::CString::new(...).expect(...).as_ptr();
+
+  - id: relacel.rust.memory-safety.uninitialized-memory
+    languages: [rust]
+    severity: ERROR
+    message: Reading memory that was never initialized is undefined behaviour for almost every type. Initialize the value, or write it through MaybeUninit before calling assume_init.
+    metadata: {relacel-class: memory-safety, relacel-severity: high, cwe: ["CWE-908"], owasp: ["A06:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: std::mem::uninitialized()
+      - pattern: std::mem::uninitialized::<$T>()
+      - pattern: mem::uninitialized()
+      - pattern: mem::uninitialized::<$T>()
+      - patterns:
+          - pattern-either:
+              - pattern: MaybeUninit::<$T>::uninit().assume_init()
+              - pattern: std::mem::MaybeUninit::<$T>::uninit().assume_init()
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!.*MaybeUninit)

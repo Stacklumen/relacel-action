@@ -1,0 +1,74 @@
+# Relacel's reusable workflow. A repository calls it with one job:
+#
+#   jobs:
+#     scan:
+#       permissions: {contents: read, id-token: write, checks: write}
+#       uses: Stacklumen/relacel-action/.github/workflows/scan.yml@v1
+#
+# Results sent from here carry this file in the OIDC token's
+# job_workflow_ref, so Relacel knows they came from its own steps (a
+# repository's policy can require that). Tag v1 moves only with a release of
+# this repository; pin a commit instead if you prefer.
+name: Relacel security (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      images:
+        description: Container images to scan, one per line.
+        type: string
+        default: ''
+      fail-on:
+        description: gate, upload-error or never.
+        type: string
+        default: gate
+      history:
+        description: auto, full or none.
+        type: string
+        default: auto
+      paths-ignore:
+        description: Globs the code engine skips, comma separated.
+        type: string
+        default: ''
+      relacel-url:
+        type: string
+        default: https://www.relacel.com
+      runs-on:
+        type: string
+        default: ubuntu-latest
+    outputs:
+      gate:
+        value: ${{ jobs.scan.outputs.gate }}
+      url:
+        value: ${{ jobs.scan.outputs.url }}
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Relacel security
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      checks: write
+    outputs:
+      gate: ${{ steps.relacel.outputs.gate }}
+      url: ${{ steps.relacel.outputs.url }}
+    steps:
+      - name: Check out (whole history, for the secrets history scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Relacel security
+        id: relacel
+        uses: Stacklumen/relacel-action@v1
+        with:
+          images: ${{ inputs.images }}
+          fail-on: ${{ inputs.fail-on }}
+          history: ${{ inputs.history }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          relacel-url: ${{ inputs.relacel-url }}

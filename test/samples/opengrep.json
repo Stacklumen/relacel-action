@@ -1,0 +1,1378 @@
+{
+  "version": "2.1.0",
+  "results": [
+    {
+      "check_id": "relacel.python.sql-injection.formatted-query",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 21,
+        "col": 5,
+        "offset": 384
+      },
+      "end": {
+        "line": 21,
+        "col": 62,
+        "offset": 441
+      },
+      "extra": {
+        "metavars": {
+          "$CUR": {
+            "start": {
+              "line": 21,
+              "col": 5,
+              "offset": 384
+            },
+            "end": {
+              "line": 21,
+              "col": 8,
+              "offset": 387
+            },
+            "abstract_content": "cur"
+          }
+        },
+        "message": "A SQL query is built from a formatted or concatenated string. Pass the values as query parameters instead.",
+        "metadata": {
+          "relacel-class": "sql-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-89"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "69db1569050f8bce6979f414a43cde2ca6ef5c18844e6bc42c04e877511ed8e4696f0d3fd72af71277dc6f0defbe79d411904d5ae99acbc5da76a8225a4fa286_0",
+        "lines": "    cur.execute(f\"SELECT * FROM users WHERE name = '{name}'\")",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.sql-injection.formatted-query",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 23,
+        "col": 5,
+        "offset": 505
+      },
+      "end": {
+        "line": 23,
+        "col": 60,
+        "offset": 560
+      },
+      "extra": {
+        "metavars": {
+          "$CUR": {
+            "start": {
+              "line": 23,
+              "col": 5,
+              "offset": 505
+            },
+            "end": {
+              "line": 23,
+              "col": 8,
+              "offset": 508
+            },
+            "abstract_content": "cur"
+          },
+          "$X": {
+            "start": {
+              "line": 23,
+              "col": 55,
+              "offset": 555
+            },
+            "end": {
+              "line": 23,
+              "col": 59,
+              "offset": 559
+            },
+            "abstract_content": "name"
+          }
+        },
+        "message": "A SQL query is built from a formatted or concatenated string. Pass the values as query parameters instead.",
+        "metadata": {
+          "relacel-class": "sql-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-89"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "6566c9b751a193d67402e308c242c8b76f5039017c66de6af63c7bb3636bf55013797eafa8046bd503db197aa7a4d5805b3c1b70725fb11bae4cf0b69c808bef_0",
+        "lines": "    cur.execute(\"SELECT * FROM users WHERE id = %s\" % name)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.command-injection.shell-true",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 28,
+        "col": 5,
+        "offset": 645
+      },
+      "end": {
+        "line": 28,
+        "col": 63,
+        "offset": 703
+      },
+      "extra": {
+        "metavars": {
+          "$1": {
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 1,
+              "col": 4,
+              "offset": 3
+            },
+            "abstract_content": "run"
+          },
+          "$FN": {
+            "start": {
+              "line": 28,
+              "col": 16,
+              "offset": 656
+            },
+            "end": {
+              "line": 28,
+              "col": 19,
+              "offset": 659
+            },
+            "abstract_content": "run"
+          },
+          "$CMD": {
+            "start": {
+              "line": 28,
+              "col": 20,
+              "offset": 660
+            },
+            "end": {
+              "line": 28,
+              "col": 50,
+              "offset": 690
+            },
+            "abstract_content": "\"tar czf /tmp/b.tgz \"+target"
+          }
+        },
+        "message": "A shell command is run with shell=True on a string that is not constant. Pass a list of arguments without a shell.",
+        "metadata": {
+          "relacel-class": "command-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-78"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "ae674c24c4ff80a4e2dc8bb966117c4231ba62f749cc64e4cef5c56a280aa932a9aaa42ab8b118a1ff620688f2c2c3575a31c9f1d6ede8c5fe1f911be80c64f0_0",
+        "lines": "    subprocess.run(\"tar czf /tmp/b.tgz \" + target, shell=True)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.command-injection.os-system",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 30,
+        "col": 5,
+        "offset": 765
+      },
+      "end": {
+        "line": 30,
+        "col": 37,
+        "offset": 797
+      },
+      "extra": {
+        "metavars": {
+          "$CMD": {
+            "start": {
+              "line": 30,
+              "col": 15,
+              "offset": 775
+            },
+            "end": {
+              "line": 30,
+              "col": 36,
+              "offset": 796
+            },
+            "abstract_content": "\"ping -c 1 \"+target"
+          }
+        },
+        "message": "os.system or os.popen runs a command built at run time through the shell. Use subprocess with a list of arguments.",
+        "metadata": {
+          "relacel-class": "command-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-78"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "fe0daea264b427a8f916357b19bf23669215e0afbee6157d97bdf364dd96b1587b380c4dd4e989a14af0b967291b4923780c6d473df38c76ddb9eb6ef1f2b6a5_0",
+        "lines": "    os.system(\"ping -c 1 \" + target)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.ldap-injection.formatted-filter",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 35,
+        "col": 12,
+        "offset": 895
+      },
+      "end": {
+        "line": 35,
+        "col": 82,
+        "offset": 965
+      },
+      "extra": {
+        "metavars": {
+          "$CONN": {
+            "start": {
+              "line": 35,
+              "col": 12,
+              "offset": 895
+            },
+            "end": {
+              "line": 35,
+              "col": 16,
+              "offset": 899
+            },
+            "abstract_content": "conn"
+          },
+          "$BASE": {
+            "start": {
+              "line": 35,
+              "col": 26,
+              "offset": 909
+            },
+            "end": {
+              "line": 35,
+              "col": 45,
+              "offset": 928
+            },
+            "abstract_content": "\"dc=example,dc=com\""
+          },
+          "$SCOPE": {
+            "start": {
+              "line": 35,
+              "col": 47,
+              "offset": 930
+            },
+            "end": {
+              "line": 35,
+              "col": 65,
+              "offset": 948
+            },
+            "abstract_content": "ldap.SCOPE_SUBTREE"
+          }
+        },
+        "message": "An LDAP filter is built from a formatted string. Escape the values with ldap.filter.escape_filter_chars (or the library's escaping) first.",
+        "metadata": {
+          "relacel-class": "ldap-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-90"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "509689cbb22e0e1ea0ecd6cfe762e59136467143bb54e5b1ca414e29892a00df2c97ed9c7c1db02910d84c2b19fea80641aa0f2ed79adfe34bbd435197ef9bde_0",
+        "lines": "    return conn.search_s(\"dc=example,dc=com\", ldap.SCOPE_SUBTREE, f\"(uid={uid})\")",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.xpath-injection.formatted-expression",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 40,
+        "col": 12,
+        "offset": 1070
+      },
+      "end": {
+        "line": 40,
+        "col": 49,
+        "offset": 1107
+      },
+      "extra": {
+        "metavars": {
+          "$T": {
+            "start": {
+              "line": 40,
+              "col": 12,
+              "offset": 1070
+            },
+            "end": {
+              "line": 40,
+              "col": 16,
+              "offset": 1074
+            },
+            "abstract_content": "tree"
+          }
+        },
+        "message": "An XPath expression is built from a formatted string. Use XPath variables (tree.xpath(\"//u[@n=$name]\", name=value)).",
+        "metadata": {
+          "relacel-class": "xpath-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-643"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "8c623ea63f37f8e0264d9c3b73a4b67862106045527a2ca2a030c3e37c1a259dbdb0694533bd46f6a06cd0d2de9ec4e10ede5be1f5687ef5704451764f17fa91_0",
+        "lines": "    return tree.xpath(f\"//user[@name='{name}']\")",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.xss.mark-safe-unescaped",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 45,
+        "col": 12,
+        "offset": 1189
+      },
+      "end": {
+        "line": 45,
+        "col": 44,
+        "offset": 1221
+      },
+      "extra": {
+        "metavars": {
+          "$X": {
+            "start": {
+              "line": 45,
+              "col": 22,
+              "offset": 1199
+            },
+            "end": {
+              "line": 45,
+              "col": 43,
+              "offset": 1220
+            },
+            "abstract_content": "\"<p>\"+text+\"</p>\""
+          }
+        },
+        "message": "Text built at run time is marked safe, so it is written into the page without escaping. Escape it, or build it with format_html.",
+        "metadata": {
+          "relacel-class": "xss",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-79"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "dc8f45dfcb754e7f1b2fc5f2ae54daf392400edfe665a03f855034d2db9b8ed2fb347ac7b07a8146b688d635a16cb498f56a45901811bafb90a186d31971102e_0",
+        "lines": "    return mark_safe(\"<p>\" + text + \"</p>\")",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.xss.render-template-string",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 52,
+        "col": 12,
+        "offset": 1367
+      },
+      "end": {
+        "line": 52,
+        "col": 71,
+        "offset": 1426
+      },
+      "extra": {
+        "metavars": {
+          "$T": {
+            "start": {
+              "line": 52,
+              "col": 41,
+              "offset": 1396
+            },
+            "end": {
+              "line": 52,
+              "col": 70,
+              "offset": 1425
+            },
+            "abstract_content": "\"<h1>Hello \"+name+\"</h1>\""
+          }
+        },
+        "message": "A template is rendered from a string built at run time, which lets input reach the template (XSS and template injection). Render a template file and pass the values as context.",
+        "metadata": {
+          "relacel-class": "xss",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-79",
+            "CWE-1336"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "cb3c7ecf2cba377f520ce46be282cade7fd600bb33975ec064cec179ad027e91f6a2692d01950e0802b2ad9e64675c463b7874f76e26960d89d3d9ac0c964c21_0",
+        "lines": "    return flask.render_template_string(\"<h1>Hello \" + name + \"</h1>\")",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.path-traversal.open-request-path",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 59,
+        "col": 10,
+        "offset": 1579
+      },
+      "end": {
+        "line": 59,
+        "col": 36,
+        "offset": 1605
+      },
+      "extra": {
+        "metavars": {},
+        "message": "A file is opened at a path taken from the request. Resolve it under a fixed folder and check it stays there, or use send_from_directory.",
+        "metadata": {
+          "relacel-class": "path-traversal",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-22"
+          ],
+          "owasp": [
+            "A01:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "c01d5c67688bf72a5d5d4719627827414fc136d5885197b0f0deb927bc5d2cf34060415d6b48d0d7723dd9142b409eaec452537b8874c37dd403f8be48c31fc4_0",
+        "lines": "    with open(\"/srv/files/\" + name) as f:",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "dataflow_trace": [
+          {
+            "kind": "source",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 57,
+                "col": 12,
+                "offset": 1477
+              },
+              "end": {
+                "line": 57,
+                "col": 42,
+                "offset": 1507
+              }
+            },
+            "content": "flask.request.args.get(\"name\")",
+            "children": []
+          },
+          {
+            "kind": "through",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 57,
+                "col": 5,
+                "offset": 1470
+              },
+              "end": {
+                "line": 57,
+                "col": 9,
+                "offset": 1474
+              }
+            },
+            "content": "name",
+            "children": []
+          },
+          {
+            "kind": "sink",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 59,
+                "col": 10,
+                "offset": 1579
+              },
+              "end": {
+                "line": 59,
+                "col": 36,
+                "offset": 1605
+              }
+            },
+            "content": "open(\"/srv/files/\" + name)",
+            "children": []
+          }
+        ],
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.ssrf.request-url",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 67,
+        "col": 12,
+        "offset": 1769
+      },
+      "end": {
+        "line": 67,
+        "col": 29,
+        "offset": 1786
+      },
+      "extra": {
+        "metavars": {
+          "$M": {
+            "start": {
+              "line": 67,
+              "col": 21,
+              "offset": 1778
+            },
+            "end": {
+              "line": 67,
+              "col": 24,
+              "offset": 1781
+            },
+            "abstract_content": "get"
+          }
+        },
+        "message": "An outbound request goes to an address taken from the request. Check the host against an allowlist first.",
+        "metadata": {
+          "relacel-class": "ssrf",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-918"
+          ],
+          "owasp": [
+            "A10:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "86f51e114fa465d12b786b3a0dba97e0f64659ff4d654122d0de2fc0909bc586fc7e6427154e56c4c86a8743402d4d66229650cf1114198c21765fa26c664e32_0",
+        "lines": "    return requests.get(url).text",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "dataflow_trace": [
+          {
+            "kind": "source",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 65,
+                "col": 11,
+                "offset": 1682
+              },
+              "end": {
+                "line": 65,
+                "col": 40,
+                "offset": 1711
+              }
+            },
+            "content": "flask.request.args.get(\"url\")",
+            "children": []
+          },
+          {
+            "kind": "through",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 65,
+                "col": 5,
+                "offset": 1676
+              },
+              "end": {
+                "line": 65,
+                "col": 8,
+                "offset": 1679
+              }
+            },
+            "content": "url",
+            "children": []
+          },
+          {
+            "kind": "sink",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 67,
+                "col": 12,
+                "offset": 1769
+              },
+              "end": {
+                "line": 67,
+                "col": 29,
+                "offset": 1786
+              }
+            },
+            "content": "requests.get(url)",
+            "children": []
+          }
+        ],
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.deserialization.pickle-load",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 72,
+        "col": 13,
+        "offset": 1888
+      },
+      "end": {
+        "line": 72,
+        "col": 31,
+        "offset": 1906
+      },
+      "extra": {
+        "metavars": {},
+        "message": "pickle, marshal, shelve and dill run code while they load. Never load them from data a user can change; use JSON.",
+        "metadata": {
+          "relacel-class": "deserialization",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-502"
+          ],
+          "owasp": [
+            "A08:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "b615d080dd8a7957fb7c44b3ff5b84ac5ade8f47d0d64e7e226a69d421ebdfc148110528f0cf3ee3134d3a0c7c852a480bf85142b9540848d401185e09a2341f_0",
+        "lines": "    state = pickle.loads(blob)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.deserialization.yaml-unsafe-load",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 74,
+        "col": 14,
+        "offset": 1982
+      },
+      "end": {
+        "line": 74,
+        "col": 49,
+        "offset": 2017
+      },
+      "extra": {
+        "metavars": {
+          "$X": {
+            "start": {
+              "line": 74,
+              "col": 24,
+              "offset": 1992
+            },
+            "end": {
+              "line": 74,
+              "col": 28,
+              "offset": 1996
+            },
+            "abstract_content": "text"
+          }
+        },
+        "message": "yaml.load without SafeLoader can build arbitrary Python objects. Use yaml.safe_load.",
+        "metadata": {
+          "relacel-class": "deserialization",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-502"
+          ],
+          "owasp": [
+            "A08:2021"
+          ],
+          "confidence": "high",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "53c313824ba65d1bf63ffa984c724e399f54b18d17a4aabbb285f546692a23683ffa224df9ec2179c3d92c95c87072c83fba6faba0fff89cdd517eb39b4e5d71_0",
+        "lines": "    config = yaml.load(text, Loader=yaml.Loader)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.weak-crypto.broken-cipher",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 80,
+        "col": 11,
+        "offset": 2131
+      },
+      "end": {
+        "line": 80,
+        "col": 37,
+        "offset": 2157
+      },
+      "extra": {
+        "metavars": {},
+        "message": "DES, 3DES, RC4, Blowfish and ECB mode are broken or weak. Use AES-GCM or ChaCha20-Poly1305.",
+        "metadata": {
+          "relacel-class": "weak-crypto",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-327"
+          ],
+          "owasp": [
+            "A02:2021"
+          ],
+          "confidence": "high",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "cab021a12ac8294c1450974dd4266b911d420bbfb7dc0df3834bb74f0b630f56fdd049c35c38f3e470e63eb58391b013a4c684331edcc0ab74b5e695ad708b0f_0",
+        "lines": "    old = DES.new(key, DES.MODE_CBC)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.weak-crypto.broken-cipher",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 82,
+        "col": 11,
+        "offset": 2223
+      },
+      "end": {
+        "line": 82,
+        "col": 37,
+        "offset": 2249
+      },
+      "extra": {
+        "metavars": {
+          "$K": {
+            "start": {
+              "line": 82,
+              "col": 19,
+              "offset": 2231
+            },
+            "end": {
+              "line": 82,
+              "col": 22,
+              "offset": 2234
+            },
+            "abstract_content": "key"
+          }
+        },
+        "message": "DES, 3DES, RC4, Blowfish and ECB mode are broken or weak. Use AES-GCM or ChaCha20-Poly1305.",
+        "metadata": {
+          "relacel-class": "weak-crypto",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-327"
+          ],
+          "owasp": [
+            "A02:2021"
+          ],
+          "confidence": "high",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "c0fad546626356d515fc8fad4e6281e26cd18b5422e8c1881a05cf933a6789356e76ba35306b4de8cad696fb19fb0eea04180e5d0ef7325c168a80f2404fe5d2_0",
+        "lines": "    ecb = AES.new(key, AES.MODE_ECB)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.weak-hash.md5-sha1",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 88,
+        "col": 12,
+        "offset": 2362
+      },
+      "end": {
+        "line": 88,
+        "col": 42,
+        "offset": 2392
+      },
+      "extra": {
+        "metavars": {},
+        "message": "MD5 and SHA-1 are broken for security. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords. Pass usedforsecurity=False where it is not for security.",
+        "metadata": {
+          "relacel-class": "weak-hash",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-328"
+          ],
+          "owasp": [
+            "A02:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "c61273e61816144e9401203c8f72d013b9fdac37164c38914f965ac0881668df6f6e7ffcd20ef754f214a103cde5efa8ca9eaa1f86676939464df67a5e817101_0",
+        "lines": "    return hashlib.md5(password.encode()).hexdigest()",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.hardcoded-credentials.assigned-secret",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 92,
+        "col": 1,
+        "offset": 2470
+      },
+      "end": {
+        "line": 92,
+        "col": 35,
+        "offset": 2504
+      },
+      "extra": {
+        "metavars": {
+          "$1": {
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 1,
+              "col": 4,
+              "offset": 3
+            },
+            "abstract_content": "DB_"
+          },
+          "$2": {
+            "start": {
+              "line": 1,
+              "col": 4,
+              "offset": 3
+            },
+            "end": {
+              "line": 1,
+              "col": 12,
+              "offset": 11
+            },
+            "abstract_content": "PASSWORD"
+          },
+          "$NAME": {
+            "start": {
+              "line": 92,
+              "col": 1,
+              "offset": 2470
+            },
+            "end": {
+              "line": 92,
+              "col": 12,
+              "offset": 2481
+            },
+            "abstract_content": "DB_PASSWORD"
+          },
+          "$VALUE": {
+            "start": {
+              "line": 92,
+              "col": 16,
+              "offset": 2485
+            },
+            "end": {
+              "line": 92,
+              "col": 34,
+              "offset": 2503
+            },
+            "abstract_content": "hunter2-production"
+          }
+        },
+        "message": "A password, secret or key is written into the code. Read it from the environment or a secret store.",
+        "metadata": {
+          "relacel-class": "hardcoded-credentials",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-798"
+          ],
+          "owasp": [
+            "A07:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "1866209fba9ddf185a90183d8ba3a223b90bf5aabc539bb6e82f5577abd3028bcb0f2330df121eb8556e94319874c11f1f9ff19ac2c81dba7b0cb41e345842d8_0",
+        "lines": "DB_PASSWORD = \"hunter2-production\"",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.insecure-randomness.random-for-secret",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 97,
+        "col": 5,
+        "offset": 2597
+      },
+      "end": {
+        "line": 97,
+        "col": 44,
+        "offset": 2636
+      },
+      "extra": {
+        "metavars": {
+          "$1": {
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 1,
+              "col": 12,
+              "offset": 11
+            },
+            "abstract_content": "getrandbits"
+          },
+          "$NAME": {
+            "start": {
+              "line": 97,
+              "col": 5,
+              "offset": 2597
+            },
+            "end": {
+              "line": 97,
+              "col": 18,
+              "offset": 2610
+            },
+            "abstract_content": "session_token"
+          },
+          "$FN": {
+            "start": {
+              "line": 97,
+              "col": 28,
+              "offset": 2620
+            },
+            "end": {
+              "line": 97,
+              "col": 39,
+              "offset": 2631
+            },
+            "abstract_content": "getrandbits"
+          }
+        },
+        "message": "The random module is predictable. Use the secrets module for tokens, passwords and keys.",
+        "metadata": {
+          "relacel-class": "insecure-randomness",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-338"
+          ],
+          "owasp": [
+            "A02:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "91ae288339255f7dbb042d8d7b5e644dffd1501e38a79bb32da257e50f6e42c1d803d80948933fc5a9429642c1b3d9c0df60557f767206378f56b9358caa3978_0",
+        "lines": "    session_token = random.getrandbits(128)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.open-redirect.redirect-to-request",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 105,
+        "col": 12,
+        "offset": 2813
+      },
+      "end": {
+        "line": 105,
+        "col": 31,
+        "offset": 2832
+      },
+      "extra": {
+        "metavars": {},
+        "message": "The response redirects to an address taken from the request. Allow only paths on this site, or check the host against an allowlist.",
+        "metadata": {
+          "relacel-class": "open-redirect",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-601"
+          ],
+          "owasp": [
+            "A01:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "11d8186d1fa474a4f972882618c19436209482a0dbbd1e8fe2af7578ed2d251350430bda98bf2ed5983f22772bc41a2d57335c75d02911fcb8840f859d390382_0",
+        "lines": "    return flask.redirect(nxt)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "dataflow_trace": [
+          {
+            "kind": "source",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 103,
+                "col": 11,
+                "offset": 2708
+              },
+              "end": {
+                "line": 103,
+                "col": 41,
+                "offset": 2738
+              }
+            },
+            "content": "flask.request.args.get(\"next\")",
+            "children": []
+          },
+          {
+            "kind": "through",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 103,
+                "col": 5,
+                "offset": 2702
+              },
+              "end": {
+                "line": 103,
+                "col": 8,
+                "offset": 2705
+              }
+            },
+            "content": "nxt",
+            "children": []
+          },
+          {
+            "kind": "sink",
+            "location": {
+              "path": "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py",
+              "start": {
+                "line": 105,
+                "col": 12,
+                "offset": 2813
+              },
+              "end": {
+                "line": 105,
+                "col": 31,
+                "offset": 2832
+              }
+            },
+            "content": "flask.redirect(nxt)",
+            "children": []
+          }
+        ],
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.xxe.unsafe-xml-parser",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 110,
+        "col": 14,
+        "offset": 2920
+      },
+      "end": {
+        "line": 110,
+        "col": 52,
+        "offset": 2958
+      },
+      "extra": {
+        "metavars": {},
+        "message": "The standard XML parsers and lxml with resolve_entities on read external entities. Use defusedxml, or lxml with resolve_entities=False and no_network=True.",
+        "metadata": {
+          "relacel-class": "xxe",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-611"
+          ],
+          "owasp": [
+            "A05:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "db80db0582a80b4fb396ce2e6c6d4a6319bac461e6d006f92eeb54181af49e7acdf30430d3134895fae6a72699ae2aeae060e9530d3069daa8cce58fad732907_0",
+        "lines": "    parser = etree.XMLParser(resolve_entities=True)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.xxe.unsafe-xml-parser",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 112,
+        "col": 12,
+        "offset": 3021
+      },
+      "end": {
+        "line": 112,
+        "col": 35,
+        "offset": 3044
+      },
+      "extra": {
+        "metavars": {},
+        "message": "The standard XML parsers and lxml with resolve_entities on read external entities. Use defusedxml, or lxml with resolve_entities=False and no_network=True.",
+        "metadata": {
+          "relacel-class": "xxe",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-611"
+          ],
+          "owasp": [
+            "A05:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "db80db0582a80b4fb396ce2e6c6d4a6319bac461e6d006f92eeb54181af49e7acdf30430d3134895fae6a72699ae2aeae060e9530d3069daa8cce58fad732907_1",
+        "lines": "    return ET.fromstring(xml_text), parser",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.code-injection.eval-exec",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 117,
+        "col": 12,
+        "offset": 3136
+      },
+      "end": {
+        "line": 117,
+        "col": 22,
+        "offset": 3146
+      },
+      "extra": {
+        "metavars": {
+          "$X": {
+            "start": {
+              "line": 117,
+              "col": 17,
+              "offset": 3141
+            },
+            "end": {
+              "line": 117,
+              "col": 21,
+              "offset": 3145
+            },
+            "abstract_content": "expr"
+          }
+        },
+        "message": "eval and exec run text as code. Parse the data (json.loads, ast.literal_eval) instead.",
+        "metadata": {
+          "relacel-class": "code-injection",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-95"
+          ],
+          "owasp": [
+            "A03:2021"
+          ],
+          "confidence": "medium",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "e4749e7968eb4c3155eca417b376becfd22784254648fefaba8a4569d6a1cf13316ef5f8e825d5a1ebb0ed3e798110d1ed107519de66b43b8ec8f4e773e32a71_0",
+        "lines": "    return eval(expr)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.tls-verification-disabled.verify-false",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 122,
+        "col": 12,
+        "offset": 3251
+      },
+      "end": {
+        "line": 122,
+        "col": 43,
+        "offset": 3282
+      },
+      "extra": {
+        "metavars": {
+          "$M": {
+            "start": {
+              "line": 122,
+              "col": 21,
+              "offset": 3260
+            },
+            "end": {
+              "line": 122,
+              "col": 24,
+              "offset": 3263
+            },
+            "abstract_content": "get"
+          }
+        },
+        "message": "TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Leave verify on (pass a CA bundle if needed).",
+        "metadata": {
+          "relacel-class": "tls-verification-disabled",
+          "relacel-severity": "high",
+          "cwe": [
+            "CWE-295"
+          ],
+          "owasp": [
+            "A02:2021"
+          ],
+          "confidence": "high",
+          "source": "relacel"
+        },
+        "severity": "ERROR",
+        "fingerprint": "99eb90666d4e4f0bd1b36a90253257e0f1f845a5a4e960f1ebb6b078ee8494b1b7efcba5111b373433d57828e5f172a31a50a3b33e290ed4ab131ef7b823e80b_0",
+        "lines": "    return requests.get(url, verify=False)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    },
+    {
+      "check_id": "relacel.python.debug-enabled.flask-debug",
+      "path": "test/fixtures/rules/python/vulnerable.py",
+      "start": {
+        "line": 127,
+        "col": 5,
+        "offset": 3371
+      },
+      "end": {
+        "line": 127,
+        "col": 24,
+        "offset": 3390
+      },
+      "extra": {
+        "metavars": {
+          "$APP": {
+            "start": {
+              "line": 127,
+              "col": 5,
+              "offset": 3371
+            },
+            "end": {
+              "line": 127,
+              "col": 8,
+              "offset": 3374
+            },
+            "abstract_content": "app",
+            "propagated_value": {
+              "svalue_start": {
+                "line": 16,
+                "col": 7,
+                "offset": 271
+              },
+              "svalue_end": {
+                "line": 16,
+                "col": 28,
+                "offset": 292
+              },
+              "svalue_abstract_content": "flask.Flask(__name__)"
+            }
+          }
+        },
+        "message": "The app runs with debug on, which exposes an interactive console. Turn it off outside development.",
+        "metadata": {
+          "relacel-class": "debug-enabled",
+          "relacel-severity": "medium",
+          "cwe": [
+            "CWE-489"
+          ],
+          "owasp": [
+            "A05:2021"
+          ],
+          "confidence": "high",
+          "source": "relacel"
+        },
+        "severity": "WARNING",
+        "fingerprint": "8589cdc1e61f52e66727642d9c62ae338e03ff26712916ec3d055c5f2fc1080c8d3c5448a4655ce7ba0708d7f3718bda6e4fc51e972c4d68b3d27b642efd33ca_0",
+        "lines": "    app.run(debug=True)",
+        "is_ignored": false,
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "Opengrep"
+      }
+    }
+  ],
+  "errors": [],
+  "paths": {
+    "scanned": [
+      "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/safe.py",
+      "/Users/iainfeeney/Documents/Stacklumen Software/Apps/relacel-action/test/fixtures/rules/python/vulnerable.py"
+    ]
+  },
+  "interfile_languages_used": [],
+  "skipped_rules": []
+}

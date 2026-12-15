@@ -1,0 +1,751 @@
+# Relacel rule pack: Terraform (HCL) for AWS, Google Cloud, Azure and the Kubernetes provider. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.terraform.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.terraform.hardcoded-credentials.literal-secret
+    languages: [hcl]
+    severity: ERROR
+    message: A password, secret or access key is written into the configuration, and it also ends up in plan output and state. Pass it in as a sensitive variable, or read it from a secrets manager data source.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: $KEY = "$VALUE"
+      - pattern-not-inside: |
+          variable $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)^((.*_)?(password|passwd|secret|secret_key|access_key|api_key|client_secret|private_key)|(.*_)?(auth|api|access|sas|bearer|refresh|vault|github|gitlab)_token|token)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(changeme|change-me|example|placeholder|xxx+|\*+|<.*>)$)[^\s]{6,}$
+
+  - id: relacel.terraform.hardcoded-credentials.secret-variable-default
+    languages: [hcl]
+    severity: ERROR
+    message: A variable that holds a secret has a literal default, so the secret is committed with the code. Remove the default, mark the variable sensitive, and supply the value from the environment or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-inside: |
+          variable $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^"?\w*(password|passwd|secret|token|api_key|access_key|private_key)"?$
+      - pattern: default = "$VALUE"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(changeme|change-me|example|placeholder|xxx+|\*+|<.*>)$)[^\s]{6,}$
+
+  - id: relacel.terraform.iac-public-access.s3-public-acl
+    languages: [hcl]
+    severity: ERROR
+    message: The S3 bucket or object is given a public canned ACL, so anyone on the internet can read (or write) it. Use the private ACL and serve public files through CloudFront with origin access control.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?aws_s3_(bucket|bucket_acl|object|bucket_object)"?$
+      - pattern: acl = "$ACL"
+      - metavariable-regex:
+          metavariable: $ACL
+          regex: ^(public-read|public-read-write|authenticated-read)$
+
+  - id: relacel.terraform.iac-public-access.s3-block-public-off
+    languages: [hcl]
+    severity: ERROR
+    message: An S3 public access block setting is turned off, so a bucket policy or ACL can make data public. Set all four settings (block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets) to true.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?aws_s3_(bucket|account)_public_access_block"?$
+      - pattern: $SETTING = false
+      - metavariable-regex:
+          metavariable: $SETTING
+          regex: ^(block_public_acls|block_public_policy|ignore_public_acls|restrict_public_buckets)$
+
+  - id: relacel.terraform.iac-public-access.database-public
+    languages: [hcl]
+    severity: ERROR
+    message: The database is reachable from the internet. Set publicly_accessible to false and reach it through a private subnet, a bastion or a VPN.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?aws_(db_instance|rds_cluster_instance|redshift_cluster|dms_replication_instance)"?$
+      - pattern: publicly_accessible = true
+
+  - id: relacel.terraform.iac-public-access.gcp-public-member
+    languages: [hcl]
+    severity: ERROR
+    message: An IAM grant or ACL gives allUsers or allAuthenticatedUsers access, which means anyone with a Google account or no account at all. Grant the role to specific users, groups or service accounts.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?google_\w+_(iam_member|iam_binding|access_control)"?$
+      - pattern-either:
+          - pattern: member = "$MEMBER"
+          - pattern: members = [..., "$MEMBER", ...]
+          - pattern: entity = "$MEMBER"
+      - metavariable-regex:
+          metavariable: $MEMBER
+          regex: ^(allUsers|allAuthenticatedUsers)$
+
+  - id: relacel.terraform.iac-public-access.azure-storage-public
+    languages: [hcl]
+    severity: ERROR
+    message: Blob data in the Azure storage account can be read anonymously. Set container_access_type to private and allow_nested_items_to_be_public to false, and share with SAS tokens or Entra ID.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource "azurerm_storage_container" $NAME {
+                ...
+              }
+          - pattern: container_access_type = "$ACCESS"
+          - metavariable-regex:
+              metavariable: $ACCESS
+              regex: ^(blob|container)$
+      - patterns:
+          - pattern-inside: |
+              resource "azurerm_storage_account" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: allow_nested_items_to_be_public = true
+              - pattern: allow_blob_public_access = true
+
+  - id: relacel.terraform.iac-open-ingress.aws-security-group-world
+    languages: [hcl]
+    severity: ERROR
+    message: A security group lets the whole internet (0.0.0.0/0 or ::/0) reach a port other than HTTP or HTTPS. Allow only the address ranges that need it, or reach the service through a load balancer, VPN or Session Manager.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource "aws_security_group" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: |
+                  ingress {
+                    ...
+                    cidr_blocks = [..., "0.0.0.0/0", ...]
+                    ...
+                  }
+              - pattern: |
+                  ingress {
+                    ...
+                    ipv6_cidr_blocks = [..., "::/0", ...]
+                    ...
+                  }
+          - pattern-not: |
+              ingress {
+                ...
+                from_port = 443
+                ...
+                to_port = 443
+                ...
+              }
+          - pattern-not: |
+              ingress {
+                ...
+                from_port = 80
+                ...
+                to_port = 80
+                ...
+              }
+      - patterns:
+          - pattern-inside: |
+              resource "aws_security_group_rule" $NAME {
+                ...
+                type = "ingress"
+                ...
+              }
+          - pattern-either:
+              - pattern: cidr_blocks = [..., "0.0.0.0/0", ...]
+              - pattern: ipv6_cidr_blocks = [..., "::/0", ...]
+          - pattern-not-inside: |
+              resource "aws_security_group_rule" $NAME {
+                ...
+                from_port = 443
+                ...
+              }
+          - pattern-not-inside: |
+              resource "aws_security_group_rule" $NAME {
+                ...
+                from_port = 80
+                ...
+              }
+      - patterns:
+          - pattern-inside: |
+              resource "aws_vpc_security_group_ingress_rule" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: cidr_ipv4 = "0.0.0.0/0"
+              - pattern: cidr_ipv6 = "::/0"
+          - pattern-not-inside: |
+              resource "aws_vpc_security_group_ingress_rule" $NAME {
+                ...
+                from_port = 443
+                ...
+              }
+          - pattern-not-inside: |
+              resource "aws_vpc_security_group_ingress_rule" $NAME {
+                ...
+                from_port = 80
+                ...
+              }
+
+  - id: relacel.terraform.iac-open-ingress.gcp-world-open
+    languages: [hcl]
+    severity: ERROR
+    message: A firewall rule or Cloud SQL authorized network admits the whole internet (0.0.0.0/0). Allow only the address ranges that need access, or use Identity-Aware Proxy or the Cloud SQL Auth Proxy.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource "google_compute_firewall" $NAME {
+                ...
+              }
+          - pattern: source_ranges = [..., "0.0.0.0/0", ...]
+          - pattern-not-inside: |
+              resource "google_compute_firewall" $NAME {
+                ...
+                direction = "EGRESS"
+                ...
+              }
+          - pattern-not-inside: |
+              resource "google_compute_firewall" $NAME {
+                ...
+                deny {
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              resource "google_compute_firewall" $NAME {
+                ...
+                allow {
+                  ...
+                  ports = ["443"]
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              resource "google_compute_firewall" $NAME {
+                ...
+                allow {
+                  ...
+                  ports = ["80", "443"]
+                  ...
+                }
+                ...
+              }
+      - patterns:
+          - pattern-inside: |
+              resource "google_sql_database_instance" $NAME {
+                ...
+              }
+          - pattern-inside: |
+              authorized_networks {
+                ...
+              }
+          - pattern: value = "0.0.0.0/0"
+
+  - id: relacel.terraform.iac-open-ingress.azure-nsg-world
+    languages: [hcl]
+    severity: ERROR
+    message: A network security rule allows inbound traffic from any source (*, Internet or 0.0.0.0/0) to a port other than HTTP or HTTPS. Restrict the source to known ranges, or use Azure Bastion or a VPN.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  resource "azurerm_network_security_rule" $NAME {
+                    ...
+                    direction = "Inbound"
+                    ...
+                  }
+              - pattern-inside: |
+                  resource "azurerm_network_security_rule" $NAME {
+                    ...
+                    access = "Allow"
+                    ...
+                  }
+              - pattern-not-inside: |
+                  resource "azurerm_network_security_rule" $NAME {
+                    ...
+                    destination_port_range = "443"
+                    ...
+                  }
+              - pattern-not-inside: |
+                  resource "azurerm_network_security_rule" $NAME {
+                    ...
+                    destination_port_range = "80"
+                    ...
+                  }
+          - patterns:
+              - pattern-inside: |
+                  security_rule {
+                    ...
+                    direction = "Inbound"
+                    ...
+                  }
+              - pattern-inside: |
+                  security_rule {
+                    ...
+                    access = "Allow"
+                    ...
+                  }
+              - pattern-not-inside: |
+                  security_rule {
+                    ...
+                    destination_port_range = "443"
+                    ...
+                  }
+              - pattern-not-inside: |
+                  security_rule {
+                    ...
+                    destination_port_range = "80"
+                    ...
+                  }
+      - pattern: source_address_prefix = "$SOURCE"
+      - metavariable-regex:
+          metavariable: $SOURCE
+          regex: ^(\*|0\.0\.0\.0/0|Internet|Any)$
+
+  - id: relacel.terraform.iac-encryption-disabled.ebs-unencrypted
+    languages: [hcl]
+    severity: WARNING
+    message: The EBS volume or instance disk is not encrypted at rest. Set encrypted = true (with a KMS key if you need control over it), or turn on EBS encryption by default for the account.
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: |
+              resource "aws_ebs_volume" $NAME {
+                ...
+              }
+          - pattern-not: |
+              resource "aws_ebs_volume" $NAME {
+                ...
+                encrypted = true
+                ...
+              }
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?aws_(instance|launch_template|launch_configuration)"?$
+          - pattern: encrypted = false
+
+  - id: relacel.terraform.iac-encryption-disabled.rds-unencrypted
+    languages: [hcl]
+    severity: WARNING
+    message: The RDS database storage is not encrypted at rest, and encryption cannot be added later without a copy. Set storage_encrypted = true.
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: |
+              resource "aws_db_instance" $NAME {
+                ...
+              }
+          - pattern-not: |
+              resource "aws_db_instance" $NAME {
+                ...
+                storage_encrypted = true
+                ...
+              }
+          - pattern-not: |
+              resource "aws_db_instance" $NAME {
+                ...
+                replicate_source_db = $SOURCE
+                ...
+              }
+      - patterns:
+          - pattern: |
+              resource "aws_rds_cluster" $NAME {
+                ...
+              }
+          - pattern-not: |
+              resource "aws_rds_cluster" $NAME {
+                ...
+                storage_encrypted = true
+                ...
+              }
+
+  - id: relacel.terraform.iac-encryption-disabled.storage-encryption-off
+    languages: [hcl]
+    severity: WARNING
+    message: Encryption at rest is switched off for this data store. Turn it on (encrypted, storage_encrypted, at_rest_encryption_enabled or the service's equivalent set to true).
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?(aws_efs_file_system|aws_redshift_cluster|aws_elasticache_replication_group|aws_docdb_cluster|aws_neptune_cluster|azurerm_mssql_database)"?$
+          - pattern: $SETTING = false
+          - metavariable-regex:
+              metavariable: $SETTING
+              regex: ^(encrypted|storage_encrypted|at_rest_encryption_enabled|transparent_data_encryption_enabled)$
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?aws_(opensearch|elasticsearch)_domain"?$
+          - pattern-inside: |
+              encrypt_at_rest {
+                ...
+              }
+          - pattern: enabled = false
+
+  - id: relacel.terraform.iac-privileged.container-privileged
+    languages: [hcl]
+    severity: ERROR
+    message: A container runs privileged or may gain privileges, which gives it near-root access to the host. Remove privileged and set allow_privilege_escalation = false; add only the capabilities it needs.
+    metadata: {relacel-class: iac-privileged, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?(aws_ecs_task_definition|aws_batch_job_definition|kubernetes_\w+)"?$
+      - pattern-either:
+          - pattern: privileged = true
+          - pattern: allow_privilege_escalation = true
+
+  - id: relacel.terraform.iac-host-namespace.host-namespace
+    languages: [hcl]
+    severity: ERROR
+    message: The workload shares the host's network, process or IPC namespace, so it can see and reach host services and other containers. Remove host_network/host_pid/host_ipc (or the ECS host modes).
+    metadata: {relacel-class: iac-host-namespace, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?kubernetes_\w+"?$
+          - pattern-either:
+              - pattern: host_network = true
+              - pattern: host_pid = true
+              - pattern: host_ipc = true
+      - patterns:
+          - pattern-inside: |
+              resource "aws_ecs_task_definition" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: network_mode = "host"
+              - pattern: pid_mode = "host"
+              - pattern: ipc_mode = "host"
+
+  - id: relacel.terraform.iac-root-user.container-root
+    languages: [hcl]
+    severity: WARNING
+    message: The container is set to run as root, so a break-out lands with full rights. Run it as a non-root user (user = "1000", or run_as_user above 0 with run_as_non_root = true).
+    metadata: {relacel-class: iac-root-user, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?aws_(ecs_task_definition|batch_job_definition)"?$
+          - pattern: user = "$USER"
+          - metavariable-regex:
+              metavariable: $USER
+              regex: ^(root|0|0:0|root:root)$
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?kubernetes_\w+"?$
+          - pattern-either:
+              - pattern: run_as_user = 0
+              - pattern: run_as_non_root = false
+
+  - id: relacel.terraform.iac-insecure-transport.http-listener
+    languages: [hcl]
+    severity: WARNING
+    message: The load balancer listens on plain HTTP and forwards the traffic instead of redirecting it to HTTPS. Make the HTTP listener's default action a redirect to HTTPS, and serve on an HTTPS listener.
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?aws_(lb|alb)_listener"?$
+      - pattern: protocol = "HTTP"
+      - pattern-not-inside: |
+          resource $TYPE $NAME {
+            ...
+            default_action {
+              ...
+              type = "redirect"
+              ...
+            }
+            ...
+          }
+
+  - id: relacel.terraform.iac-insecure-transport.https-not-enforced
+    languages: [hcl]
+    severity: WARNING
+    message: The service accepts unencrypted connections, so data and credentials can be read on the network. Require TLS (HTTPS only, require SSL, in-transit encryption or redirect-to-https for viewers).
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: viewer_protocol_policy = "allow-all"
+      - pattern: enable_https_traffic_only = false
+      - pattern: https_traffic_only_enabled = false
+      - pattern: https_only = false
+      - pattern: enforce_https = false
+      - pattern: transit_encryption_enabled = false
+      - pattern: require_ssl = false
+      - pattern: ssl_mode = "ALLOW_UNENCRYPTED_AND_ENCRYPTED"
+      - pattern: ssl_enforcement_enabled = false
+      - pattern: enable_non_ssl_port = true
+      - pattern: non_ssl_port_enabled = true
+      - pattern: client_broker = "PLAINTEXT"
+      - pattern: client_broker = "TLS_PLAINTEXT"
+
+  - id: relacel.terraform.iac-insecure-transport.weak-tls-policy
+    languages: [hcl]
+    severity: WARNING
+    message: The TLS policy still allows TLS 1.0 or 1.1 (or SSLv3), which are deprecated and weak. Require TLS 1.2 or newer (for example ELBSecurityPolicy-TLS13-1-2-2021-06, TLSv1.2_2021, TLS1_2).
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-326", "CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: ssl_policy = "$POLICY"
+          - metavariable-regex:
+              metavariable: $POLICY
+              regex: ^ELBSecurityPolicy-(2015-05|2016-08|TLS-1-0-\S+|TLS-1-1-\S+)$
+      - patterns:
+          - pattern: minimum_protocol_version = "$VERSION"
+          - metavariable-regex:
+              metavariable: $VERSION
+              regex: ^(SSLv3|TLSv1|TLSv1_2016|TLSv1\.1_2016)$
+      - patterns:
+          - pattern-either:
+              - pattern: min_tls_version = "$VERSION"
+              - pattern: minimum_tls_version = "$VERSION"
+              - pattern: security_policy = "$VERSION"
+          - metavariable-regex:
+              metavariable: $VERSION
+              regex: ^(TLS1_0|TLS1_1|TLS_1_0|TLS_1_1|1\.0|1\.1)$
+
+  - id: relacel.terraform.iac-logging-disabled.logging-turned-off
+    languages: [hcl]
+    severity: WARNING
+    message: Audit or access logging is switched off, so there is no record to investigate an incident with. Turn it back on (CloudTrail logging and log file validation, load balancer access logs, GKE Cloud Logging).
+    metadata: {relacel-class: iac-logging-disabled, relacel-severity: medium, cwe: ["CWE-778"], owasp: ["A09:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource "aws_cloudtrail" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: enable_logging = false
+              - pattern: enable_log_file_validation = false
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?aws_(lb|alb|elb)"?$
+          - pattern-inside: |
+              access_logs {
+                ...
+              }
+          - pattern: enabled = false
+      - patterns:
+          - pattern-inside: |
+              resource "google_container_cluster" $NAME {
+                ...
+              }
+          - pattern-either:
+              - pattern: logging_service = "none"
+              - pattern: monitoring_service = "none"
+
+  - id: relacel.terraform.iac-logging-disabled.eks-control-plane-logs
+    languages: [hcl]
+    severity: WARNING
+    message: The EKS cluster sends no control-plane logs, so API and authenticator activity is not recorded. Set enabled_cluster_log_types to at least ["api", "audit", "authenticator"].
+    metadata: {relacel-class: iac-logging-disabled, relacel-severity: medium, cwe: ["CWE-778"], owasp: ["A09:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: |
+          resource "aws_eks_cluster" $NAME {
+            ...
+          }
+      - pattern-not: |
+          resource "aws_eks_cluster" $NAME {
+            ...
+            enabled_cluster_log_types = $TYPES
+            ...
+          }
+
+  - id: relacel.terraform.iac-unpinned-image.container-image
+    languages: [hcl]
+    severity: WARNING
+    message: The container image has no tag or uses latest, so a new push can change what runs without a code change. Pin a version tag, or better a digest (image@sha256:...).
+    metadata: {relacel-class: iac-unpinned-image, relacel-severity: medium, cwe: ["CWE-494", "CWE-1357"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-inside: |
+          resource $TYPE $NAME {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^"?(aws_ecs_task_definition|aws_batch_job_definition|aws_lambda_function|aws_apprunner_service|kubernetes_\w+|google_cloud_run_\w+|azurerm_container_group|azurerm_container_app|azurerm_linux_web_app|docker_container)"?$
+      - pattern-either:
+          - pattern: image = "$IMAGE"
+          - pattern: image_uri = "$IMAGE"
+          - pattern: image_identifier = "$IMAGE"
+          - pattern: docker_image_name = "$IMAGE"
+      - metavariable-regex:
+          metavariable: $IMAGE
+          regex: ^(?!.*@sha256:)(.*/)?[^/:]+(:latest)?$
+
+  - id: relacel.terraform.iac-iam-wildcard.aws-admin-policy
+    languages: [hcl]
+    severity: ERROR
+    message: An IAM policy statement allows every action on every resource, which is full administrator access. Grant only the actions and resources the principal needs.
+    metadata: {relacel-class: iac-iam-wildcard, relacel-severity: high, cwe: ["CWE-269"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: |
+              {
+                ...
+                Action = $ACTION
+                ...
+                Resource = $RESOURCE
+                ...
+              }
+          - pattern-not: |
+              {
+                ...
+                Effect = "Deny"
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ACTION
+              regex: ^("\*"|\[\s*"\*"\s*\])$
+          - metavariable-regex:
+              metavariable: $RESOURCE
+              regex: ^("\*"|\[\s*"\*"\s*\])$
+      - patterns:
+          - pattern: |
+              statement {
+                ...
+                actions = [..., "*", ...]
+                ...
+                resources = [..., "*", ...]
+                ...
+              }
+          - pattern-not: |
+              statement {
+                ...
+                effect = "Deny"
+                ...
+              }
+
+  - id: relacel.terraform.iac-iam-wildcard.broad-role
+    languages: [hcl]
+    severity: ERROR
+    message: A principal is given a primitive Owner/Editor role, or a custom Azure role allows every action. Grant a predefined role scoped to the job, or list only the actions needed.
+    metadata: {relacel-class: iac-iam-wildcard, relacel-severity: high, cwe: ["CWE-269"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?google_(project|folder|organization)_iam_(member|binding)"?$
+          - pattern: role = "$ROLE"
+          - metavariable-regex:
+              metavariable: $ROLE
+              regex: ^roles/(owner|editor)$
+      - patterns:
+          - pattern-inside: |
+              resource "azurerm_role_definition" $NAME {
+                ...
+              }
+          - pattern-inside: |
+              permissions {
+                ...
+              }
+          - pattern: actions = [..., "*", ...]
+
+  - id: relacel.terraform.iac-versioning-disabled.bucket-versioning-off
+    languages: [hcl]
+    severity: WARNING
+    message: Object versioning is off for the bucket, so an overwrite or delete cannot be undone (including by ransomware). Enable versioning, with a lifecycle rule to expire old versions.
+    metadata: {relacel-class: iac-versioning-disabled, relacel-severity: low, cwe: ["CWE-693"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              resource "aws_s3_bucket_versioning" $NAME {
+                ...
+              }
+          - pattern: status = "$STATUS"
+          - metavariable-regex:
+              metavariable: $STATUS
+              regex: ^(Disabled|Suspended)$
+      - patterns:
+          - pattern-inside: |
+              resource $TYPE $NAME {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^"?(aws_s3_bucket|google_storage_bucket)"?$
+          - pattern-inside: |
+              versioning {
+                ...
+              }
+          - pattern: enabled = false

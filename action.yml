@@ -1,0 +1,69 @@
+name: Relacel security
+description: Scan dependencies, code, secrets and infrastructure in your own CI, and gate releases on Relacel's policy for the repository.
+author: Stacklumen LLC
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  relacel-url:
+    description: Where Relacel is.
+    default: https://www.relacel.com
+  audience:
+    description: The OIDC audience Relacel expects. Leave as it is.
+    default: https://relacel.com
+  engines:
+    description: Which engines to run, comma separated (osv-scanner, opengrep, gitleaks, trivy).
+    default: osv-scanner,opengrep,gitleaks,trivy
+  history:
+    description: "Secrets in the git history: auto (everything on the first run, then only new commits), full, or none."
+    default: auto
+  images:
+    description: Container images to scan for vulnerabilities, one per line (an image this workflow built, for example).
+    default: ''
+  fail-on:
+    description: "When to fail the job: gate (when the repository's policy blocks), upload-error (also when the results cannot be sent), or never."
+    default: gate
+  check-run:
+    description: Write a "Relacel security" check run on the commit with this workflow's token (needs checks write).
+    default: 'true'
+  github-token:
+    description: The token for the check run. The workflow's own token is enough.
+    default: ${{ github.token }}
+  upload:
+    description: Send the results to Relacel. Off, the Action only scans and writes the results file.
+    default: 'true'
+  include-snippets:
+    description: Send the matched line of code with each code finding. Off by default, so no source code leaves the runner.
+    default: 'false'
+  extra-rules:
+    description: Paths to rule files of your own to run beside Relacel's packs, comma separated.
+    default: ''
+  paths-ignore:
+    description: Paths or globs the code engine skips, comma separated.
+    default: ''
+  sarif-output:
+    description: Write the code and infrastructure results here as SARIF too (for your own upload to GitHub code scanning).
+    default: ''
+  engine-timeout-minutes:
+    description: How long each engine may run.
+    default: '20'
+  path:
+    description: The folder to scan (the checkout by default).
+    default: ''
+
+outputs:
+  gate:
+    description: pass, warn, fail, or unknown (results not sent).
+  new-findings:
+    description: How many findings are new on this change or commit.
+  url:
+    description: The run in Relacel.
+  envelope-path:
+    description: The results file sent to Relacel.
+  sarif-path:
+    description: The SARIF file, when sarif-output is set.
+
+runs:
+  using: node24
+  main: src/main.mjs

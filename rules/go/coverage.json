@@ -1,0 +1,22 @@
+{
+  "pack": "go",
+  "kind": "code",
+  "languages": ["go"],
+  "classes": {
+    "sql-injection": ["relacel.go.sql-injection.built-query"],
+    "command-injection": ["relacel.go.command-injection.shell-command", "relacel.go.command-injection.request-program"],
+    "ldap-injection": ["relacel.go.ldap-injection.built-filter"],
+    "xpath-injection": ["relacel.go.xpath-injection.built-expression"],
+    "xss": ["relacel.go.xss.unescaped-template-value", "relacel.go.xss.text-template-response", "relacel.go.xss.response-from-request"],
+    "path-traversal": ["relacel.go.path-traversal.request-file-path"],
+    "ssrf": ["relacel.go.ssrf.request-url"],
+    "deserialization": ["relacel.go.deserialization.gob-untrusted"],
+    "weak-crypto": ["relacel.go.weak-crypto.broken-cipher", "relacel.go.weak-crypto.legacy-tls-version"],
+    "weak-hash": ["relacel.go.weak-hash.md5-sha1"],
+    "hardcoded-credentials": ["relacel.go.hardcoded-credentials.assigned-secret", "relacel.go.hardcoded-credentials.url-with-password"],
+    "insecure-randomness": ["relacel.go.insecure-randomness.math-rand-secret"],
+    "open-redirect": ["relacel.go.open-redirect.redirect-to-request"],
+    "xxe": ["relacel.go.xxe.libxml-entities"],
+    "code-injection": ["relacel.go.code-injection.request-evaluated"]
+  }
+}

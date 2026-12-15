@@ -1,0 +1,577 @@
+# Relacel rule pack: AWS CloudFormation templates (YAML). Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.cloudformation.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.cloudformation.hardcoded-credentials.literal-secret-property
+    languages: [yaml]
+    severity: ERROR
+    message: A password, token or secret is written into the template as a literal, so it is stored with the code and shown in the stack's settings. Use a dynamic reference ('{{resolve:secretsmanager:...}}') or a NoEcho parameter.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^AWS::'
+      - pattern: "$KEY: $VALUE"
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: ^(MasterUserPassword|MasterPassword|Password|AdminPassword|DBPassword|AuthToken|SecretString|ClientSecret|SecretAccessKey|ApiKey|PrivateKey)$
+      - pattern-not: "$KEY: !Ref $X"
+      - pattern-not: "$KEY: !Sub $X"
+      - pattern-not: "$KEY: !GetAtt $X"
+      - pattern-not: "$KEY: !ImportValue $X"
+      - pattern-not: "$KEY: !Join $X"
+      - pattern-not: "$KEY: !If $X"
+      - pattern-not: "$KEY: !FindInMap $X"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!["']?\{\{resolve:)(?!["']?(changeme|change-me|example|placeholder|xxx+|\*+|<.*>)["']?$)["']?[^\s]{6,}$
+
+  - id: relacel.cloudformation.hardcoded-credentials.parameter-default-secret
+    languages: [yaml]
+    severity: ERROR
+    message: A parameter that holds a secret has a literal Default, so the secret is committed with the template. Remove the Default, set NoEcho true, and pass the value at deploy time or use a Secrets Manager dynamic reference.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Parameters:
+            ...
+          Resources:
+            ...
+          ...
+      - pattern-inside: |
+          Parameters:
+            ...
+      - pattern: |
+          $NAME:
+            ...
+            Default: $VALUE
+            ...
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^\w*(password|passwd|secret|token|apikey|api_key|accesskey|privatekey)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!["']?(changeme|change-me|example|placeholder|xxx+|\*+|<.*>)["']?$)["']?[^\s]{6,}$
+
+  - id: relacel.cloudformation.iac-public-access.s3-public-acl
+    languages: [yaml]
+    severity: ERROR
+    message: The S3 bucket is given a public canned ACL, so anyone on the internet can read (or write) it. Remove AccessControl (buckets are private by default) and serve public files through CloudFront with origin access control.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: AWS::S3::Bucket
+          ...
+      - pattern: "AccessControl: $ACL"
+      - metavariable-regex:
+          metavariable: $ACL
+          regex: ^(PublicRead|PublicReadWrite|AuthenticatedRead)$
+
+  - id: relacel.cloudformation.iac-public-access.s3-block-public-off
+    languages: [yaml]
+    severity: ERROR
+    message: An S3 public access block setting is turned off, so a bucket policy or ACL can make data public. Set BlockPublicAcls, BlockPublicPolicy, IgnorePublicAcls and RestrictPublicBuckets to true.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: AWS::S3::Bucket
+          ...
+      - pattern-inside: |
+          PublicAccessBlockConfiguration:
+            ...
+      - pattern: "$SETTING: false"
+      - metavariable-regex:
+          metavariable: $SETTING
+          regex: ^(BlockPublicAcls|BlockPublicPolicy|IgnorePublicAcls|RestrictPublicBuckets)$
+
+  - id: relacel.cloudformation.iac-public-access.database-public
+    languages: [yaml]
+    severity: ERROR
+    message: The database is reachable from the internet. Set PubliclyAccessible to false and reach it through private subnets, a bastion or a VPN.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::(RDS::DBInstance|Redshift::Cluster|DMS::ReplicationInstance)$
+      - pattern: "PubliclyAccessible: true"
+
+  - id: relacel.cloudformation.iac-public-access.resource-policy-public
+    languages: [yaml]
+    severity: ERROR
+    message: A bucket, queue or topic policy allows any principal ("*") with no condition, so anyone on the internet gets that access. Name the accounts, roles or services allowed, or add a condition such as aws:SourceArn or aws:PrincipalOrgID.
+    metadata: {relacel-class: iac-public-access, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::(S3::BucketPolicy|SQS::QueuePolicy|SNS::TopicPolicy)$
+      - pattern-either:
+          - pattern: |
+              Effect: Allow
+              Principal: "*"
+              ...
+          - pattern: |
+              Effect: Allow
+              Principal:
+                AWS: "*"
+              ...
+      - pattern-not: |
+          Effect: Allow
+          Condition: $CONDITION
+          ...
+
+  - id: relacel.cloudformation.iac-open-ingress.security-group-world
+    languages: [yaml]
+    severity: ERROR
+    message: A security group lets the whole internet (0.0.0.0/0 or ::/0) reach a port other than HTTP or HTTPS. Allow only the address ranges that need it, or reach the service through a load balancer, VPN or Session Manager.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: high, cwe: ["CWE-284"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-either:
+          - pattern-inside: |
+              SecurityGroupIngress:
+                ...
+          - pattern-inside: |
+              Type: AWS::EC2::SecurityGroupIngress
+              ...
+      - pattern-either:
+          - pattern: "CidrIp: 0.0.0.0/0"
+          - pattern: "CidrIpv6: ::/0"
+      - pattern-not-inside: |
+          FromPort: 443
+          ToPort: 443
+          ...
+      - pattern-not-inside: |
+          FromPort: 80
+          ToPort: 80
+          ...
+
+  - id: relacel.cloudformation.iac-encryption-disabled.rds-unencrypted
+    languages: [yaml]
+    severity: WARNING
+    message: The RDS database storage is not encrypted at rest, and encryption cannot be added later without a copy. Set StorageEncrypted to true (with a KmsKeyId if you manage keys).
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::RDS::(DBInstance|DBCluster)$
+      - pattern-not: |
+          Type: $TYPE
+          Properties:
+            ...
+            StorageEncrypted: true
+            ...
+          ...
+      - pattern-not: |
+          Type: $TYPE
+          Properties:
+            ...
+            DBClusterIdentifier: $CLUSTER
+            ...
+          ...
+      - pattern-not: |
+          Type: $TYPE
+          Properties:
+            ...
+            SourceDBInstanceIdentifier: $SOURCE
+            ...
+          ...
+
+  - id: relacel.cloudformation.iac-encryption-disabled.ebs-unencrypted
+    languages: [yaml]
+    severity: WARNING
+    message: The EBS volume or instance disk is not encrypted at rest. Set Encrypted to true (with a KmsKeyId if you manage keys), or turn on EBS encryption by default for the account.
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-either:
+          - patterns:
+              - pattern: |
+                  Type: AWS::EC2::Volume
+                  ...
+              - pattern-not: |
+                  Type: AWS::EC2::Volume
+                  Properties:
+                    ...
+                    Encrypted: true
+                    ...
+                  ...
+          - patterns:
+              - pattern-inside: |
+                  Type: $TYPE
+                  ...
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^AWS::(EC2::Instance|EC2::LaunchTemplate|AutoScaling::LaunchConfiguration)$
+              - pattern-inside: |
+                  Ebs:
+                    ...
+              - pattern: "Encrypted: false"
+
+  - id: relacel.cloudformation.iac-encryption-disabled.storage-encryption-off
+    languages: [yaml]
+    severity: WARNING
+    message: Encryption at rest is switched off for this data store. Turn it on (Encrypted, StorageEncrypted, AtRestEncryptionEnabled or EncryptionAtRestOptions set to true).
+    metadata: {relacel-class: iac-encryption-disabled, relacel-severity: medium, cwe: ["CWE-311"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  Type: $TYPE
+                  ...
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^AWS::(EFS::FileSystem|Redshift::Cluster|ElastiCache::ReplicationGroup|DocDB::DBCluster|Neptune::DBCluster)$
+              - pattern: "$SETTING: false"
+              - metavariable-regex:
+                  metavariable: $SETTING
+                  regex: ^(Encrypted|StorageEncrypted|AtRestEncryptionEnabled)$
+          - patterns:
+              - pattern-inside: |
+                  Type: $TYPE
+                  ...
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^AWS::(OpenSearchService|Elasticsearch)::Domain$
+              - pattern-inside: |
+                  EncryptionAtRestOptions:
+                    ...
+              - pattern: "Enabled: false"
+
+  - id: relacel.cloudformation.iac-privileged.ecs-privileged
+    languages: [yaml]
+    severity: ERROR
+    message: The ECS container runs privileged, which gives it root-level access to the host. Remove Privileged and grant only the Linux capabilities it needs.
+    metadata: {relacel-class: iac-privileged, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::(ECS::TaskDefinition|Batch::JobDefinition)$
+      - pattern: "Privileged: true"
+
+  - id: relacel.cloudformation.iac-host-namespace.ecs-host-mode
+    languages: [yaml]
+    severity: WARNING
+    message: The task shares the host's network, process or IPC namespace, so its containers can see and reach host services. Use awsvpc networking and leave PidMode and IpcMode unset (or task).
+    metadata: {relacel-class: iac-host-namespace, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: AWS::ECS::TaskDefinition
+          ...
+      - pattern-either:
+          - pattern: "NetworkMode: host"
+          - pattern: "PidMode: host"
+          - pattern: "IpcMode: host"
+
+  - id: relacel.cloudformation.iac-root-user.ecs-root-user
+    languages: [yaml]
+    severity: WARNING
+    message: The container is set to run as root, so a break-out lands with full rights. Set User to an unprivileged UID (for example "1000").
+    metadata: {relacel-class: iac-root-user, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::(ECS::TaskDefinition|Batch::JobDefinition)$
+      - pattern: "User: $USER"
+      - metavariable-regex:
+          metavariable: $USER
+          regex: ^["']?(root|0|0:0|root:root)["']?$
+
+  - id: relacel.cloudformation.iac-unpinned-image.container-image
+    languages: [yaml]
+    severity: WARNING
+    message: The container image has no tag or uses latest, so a new push can change what runs without a template change. Pin a version tag, or better a digest (image@sha256:...).
+    metadata: {relacel-class: iac-unpinned-image, relacel-severity: medium, cwe: ["CWE-494", "CWE-1357"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^AWS::(ECS::TaskDefinition|Batch::JobDefinition|Lambda::Function|AppRunner::Service|Serverless::Function)$
+      - pattern-either:
+          - pattern: "Image: $IMAGE"
+          - pattern: "ImageUri: $IMAGE"
+          - pattern: "ImageIdentifier: $IMAGE"
+      - pattern-not: "$KEY: !Sub $X"
+      - pattern-not: "$KEY: !Ref $X"
+      - pattern-not: "$KEY: !Join $X"
+      - pattern-not: "$KEY: !GetAtt $X"
+      - pattern-not: "$KEY: !ImportValue $X"
+      - metavariable-regex:
+          metavariable: $IMAGE
+          regex: ^["']?(?!.*@sha256:)(.*/)?[^/:\s"'$]+(:latest)?["']?$
+
+  - id: relacel.cloudformation.iac-insecure-transport.lb-http-listener
+    languages: [yaml]
+    severity: WARNING
+    message: The load balancer listens on plain HTTP and forwards the traffic instead of redirecting it to HTTPS. Make the HTTP listener's default action a redirect to HTTPS, and serve on an HTTPS listener.
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: AWS::ElasticLoadBalancingV2::Listener
+          ...
+      - pattern: "Protocol: HTTP"
+      - pattern-not-inside: |
+          Protocol: HTTP
+          DefaultActions:
+            - Type: redirect
+              ...
+          ...
+
+  - id: relacel.cloudformation.iac-insecure-transport.https-not-enforced
+    languages: [yaml]
+    severity: WARNING
+    message: The service accepts unencrypted connections, so data and credentials can be read on the network. Require TLS (redirect-to-https or https-only for viewers, EnforceHTTPS, in-transit encryption, TLS-only Kafka clients).
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^AWS::'
+      - pattern-either:
+          - pattern: "ViewerProtocolPolicy: allow-all"
+          - pattern: "OriginProtocolPolicy: http-only"
+          - pattern: "EnforceHTTPS: false"
+          - pattern: "TransitEncryptionEnabled: false"
+          - pattern: "ClientBroker: PLAINTEXT"
+          - pattern: "ClientBroker: TLS_PLAINTEXT"
+
+  - id: relacel.cloudformation.iac-insecure-transport.weak-tls-policy
+    languages: [yaml]
+    severity: WARNING
+    message: The TLS policy still allows TLS 1.0 or 1.1 (or SSLv3), which are deprecated and weak. Require TLS 1.2 or newer (for example ELBSecurityPolicy-TLS13-1-2-2021-06, TLSv1.2_2021, TLS_1_2).
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-326", "CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^AWS::'
+      - pattern-either:
+          - patterns:
+              - pattern: "SslPolicy: $POLICY"
+              - metavariable-regex:
+                  metavariable: $POLICY
+                  regex: ^ELBSecurityPolicy-(2015-05|2016-08|TLS-1-0-\S+|TLS-1-1-\S+)$
+          - patterns:
+              - pattern: "MinimumProtocolVersion: $POLICY"
+              - metavariable-regex:
+                  metavariable: $POLICY
+                  regex: ^(SSLv3|TLSv1|TLSv1_2016|TLSv1\.1_2016)$
+          - patterns:
+              - pattern-either:
+                  - pattern: "SecurityPolicy: $POLICY"
+                  - pattern: "TLSSecurityPolicy: $POLICY"
+              - metavariable-regex:
+                  metavariable: $POLICY
+                  regex: ^(TLS_1_0|Policy-Min-TLS-1-0-\S+)$
+
+  - id: relacel.cloudformation.iac-logging-disabled.logging-turned-off
+    languages: [yaml]
+    severity: WARNING
+    message: Audit or access logging is switched off, so there is no record to investigate an incident with. Turn CloudTrail logging and log file validation on, and enable load balancer access logs.
+    metadata: {relacel-class: iac-logging-disabled, relacel-severity: medium, cwe: ["CWE-778"], owasp: ["A09:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  Type: AWS::CloudTrail::Trail
+                  ...
+              - pattern-either:
+                  - pattern: "IsLogging: false"
+                  - pattern: "EnableLogFileValidation: false"
+          - patterns:
+              - pattern-inside: |
+                  Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+                  ...
+              - pattern: |
+                  Key: access_logs.s3.enabled
+                  Value: $ENABLED
+              - metavariable-regex:
+                  metavariable: $ENABLED
+                  regex: ^["']?false["']?$
+
+  - id: relacel.cloudformation.iac-logging-disabled.eks-control-plane-logs
+    languages: [yaml]
+    severity: WARNING
+    message: The EKS cluster sends no control-plane logs, so API and authenticator activity is not recorded. Add Logging.ClusterLogging.EnabledTypes with at least api, audit and authenticator.
+    metadata: {relacel-class: iac-logging-disabled, relacel-severity: medium, cwe: ["CWE-778"], owasp: ["A09:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern: |
+          Type: AWS::EKS::Cluster
+          ...
+      - pattern-not: |
+          Type: AWS::EKS::Cluster
+          Properties:
+            ...
+            Logging: $LOGGING
+            ...
+          ...
+
+  - id: relacel.cloudformation.iac-iam-wildcard.admin-statement
+    languages: [yaml]
+    severity: ERROR
+    message: An IAM policy statement allows every action on every resource, which is full administrator access. Grant only the actions and resources the principal needs.
+    metadata: {relacel-class: iac-iam-wildcard, relacel-severity: high, cwe: ["CWE-269"], owasp: ["A01:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: $TYPE
+          ...
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^AWS::'
+      - pattern-either:
+          - pattern: |
+              Effect: Allow
+              Action: "*"
+              Resource: "*"
+              ...
+          - pattern: |
+              Effect: Allow
+              Action: ["*"]
+              Resource: "*"
+              ...
+          - pattern: |
+              Effect: Allow
+              Action: "*"
+              Resource: ["*"]
+              ...
+          - pattern: |
+              Effect: Allow
+              Action: ["*"]
+              Resource: ["*"]
+              ...
+
+  - id: relacel.cloudformation.iac-versioning-disabled.s3-versioning-suspended
+    languages: [yaml]
+    severity: WARNING
+    message: Object versioning is suspended for the bucket, so an overwrite or delete cannot be undone. Set VersioningConfiguration Status to Enabled, with a lifecycle rule to expire old versions.
+    metadata: {relacel-class: iac-versioning-disabled, relacel-severity: low, cwe: ["CWE-693"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    paths:
+      include: ["*.yaml", "*.yml"]
+    patterns:
+      - pattern-inside: |
+          Resources:
+            ...
+      - pattern-inside: |
+          Type: AWS::S3::Bucket
+          ...
+      - pattern-inside: |
+          VersioningConfiguration:
+            ...
+      - pattern: "Status: Suspended"

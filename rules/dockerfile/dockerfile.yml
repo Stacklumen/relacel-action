@@ -1,0 +1,203 @@
+# Relacel rule pack: Dockerfiles. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.dockerfile.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.dockerfile.iac-unpinned-image.base-image-unpinned
+    languages: [dockerfile]
+    severity: WARNING
+    message: The base image has no tag or uses latest, so a rebuild can pull different, untested contents. Pin a version tag, or better a digest (image@sha256:...).
+    metadata: {relacel-class: iac-unpinned-image, relacel-severity: medium, cwe: ["CWE-494", "CWE-1357"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: FROM $IMAGE
+          - pattern-not: FROM $IMAGE:$TAG
+          - pattern-not: FROM $IMAGE@$DIGEST
+          - pattern-not: FROM scratch
+          - pattern-not-inside: |
+              FROM $BASE AS $IMAGE
+              ...
+          - metavariable-regex:
+              metavariable: $IMAGE
+              regex: ^[^$]
+      - pattern: FROM $IMAGE:latest
+
+  - id: relacel.dockerfile.iac-root-user.user-root
+    languages: [dockerfile]
+    severity: WARNING
+    message: The image switches to root and does not switch back, so the container's process runs as root. Add a USER line with an unprivileged user after the steps that need root.
+    metadata: {relacel-class: iac-root-user, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: USER root
+          - pattern: USER 0
+          - pattern: USER root:root
+          - pattern: USER 0:0
+      - pattern-not-inside: |
+          USER root
+          ...
+          USER $OTHER
+      - pattern-not-inside: |
+          USER 0
+          ...
+          USER $OTHER
+      - pattern-not-inside: |
+          USER $ANY
+          ...
+          FROM $NEXT
+
+  - id: relacel.dockerfile.iac-root-user.missing-user
+    languages: [dockerfile]
+    severity: WARNING
+    message: The final stage never sets USER, so the container runs as root by default. Create an unprivileged user and add USER (or use a non-root base image variant).
+    metadata: {relacel-class: iac-root-user, relacel-severity: medium, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: FROM $IMAGE
+      - pattern-not: FROM scratch
+      - pattern-not: FROM $IMAGE:nonroot
+      - pattern-not-inside: |
+          FROM $IMAGE
+          ...
+          USER $USER
+      - pattern-not-inside: |
+          FROM $IMAGE
+          ...
+          FROM $NEXT
+
+  - id: relacel.dockerfile.iac-healthcheck.missing-healthcheck
+    languages: [dockerfile]
+    severity: INFO
+    message: The final image defines no HEALTHCHECK (or turns it off), so Docker cannot tell when the service hangs. Add a HEALTHCHECK, unless the orchestrator's own probes cover it.
+    metadata: {relacel-class: iac-healthcheck, relacel-severity: low, cwe: ["CWE-693"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - pattern: HEALTHCHECK NONE
+      - patterns:
+          - pattern: FROM $IMAGE
+          - pattern-not-inside: |
+              FROM $IMAGE
+              ...
+              HEALTHCHECK CMD ...
+          - pattern-not-inside: |
+              FROM $IMAGE
+              ...
+              HEALTHCHECK NONE
+          - pattern-not-inside: |
+              FROM $IMAGE
+              ...
+              FROM $NEXT
+
+  - id: relacel.dockerfile.hardcoded-credentials.env-secret
+    languages: [dockerfile]
+    severity: ERROR
+    message: A password, token or key is set with ENV, so it is stored in the image and visible to anyone who can pull it. Pass it at run time (environment, orchestrator secret), or use RUN --mount=type=secret for build steps.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798", "CWE-538"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    pattern-regex: (?im)^[ \t]*ENV[ \t]+(?:\S+[ \t]+)*?[A-Za-z_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY)(?:=|[ \t]+)["']?(?![$/])(?!(?:changeme|example|placeholder)["']?(?:\s|$))[^\s"'$]{6,}
+
+  - id: relacel.dockerfile.hardcoded-credentials.secret-build-arg
+    languages: [dockerfile]
+    severity: WARNING
+    message: A secret is passed as a build ARG, which is recorded in the image history and build cache. Mount it only for the step that needs it with RUN --mount=type=secret,id=... and docker build --secret.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: medium, cwe: ["CWE-538", "CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: ARG $NAME
+          - pattern: ARG $NAME=$VALUE
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^\w*(password|passwd|secret|token|api_?key|access_?key|private_?key|credentials?)$
+
+  - id: relacel.dockerfile.hardcoded-credentials.copy-secret-file
+    languages: [dockerfile]
+    severity: ERROR
+    message: A private key or credentials file is copied into the image, where anyone who can pull the image can read it. Mount it only during the build step with RUN --mount=type=secret (or type=ssh for SSH keys).
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-538", "CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: COPY ... $SRC $DEST
+          - pattern: ADD ... $SRC $DEST
+      - metavariable-regex:
+          metavariable: $SRC
+          regex: (?i)^(.*/)?(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.env|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|credentials|credentials\.json|[\w.-]+\.key|[\w.-]+\.p12|[\w.-]+\.pfx)$
+
+  - id: relacel.dockerfile.tls-verification-disabled.insecure-download
+    languages: [dockerfile]
+    severity: ERROR
+    message: A build step turns off certificate checks (curl -k, wget --no-check-certificate, pip --trusted-host, strict-ssl false, sslVerify false), so the download can be swapped on the network. Install the right CA certificate instead.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: curl ... $FLAG ...
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^(--insecure|-[a-zA-Z]*k[a-zA-Z]*)$
+      - pattern: wget ... --no-check-certificate ...
+      - pattern: pip ... --trusted-host ...
+      - pattern: pip3 ... --trusted-host ...
+      - pattern: npm config set strict-ssl false
+      - pattern: yarn config set strict-ssl false
+      - pattern: git config ... http.sslVerify false
+      - pattern-regex: (?im)^[ \t]*ENV[ \t]+.*\b(NODE_TLS_REJECT_UNAUTHORIZED[= ]["']?0|GIT_SSL_NO_VERIFY[= ]["']?(1|true)|PYTHONHTTPSVERIFY[= ]["']?0)\b
+
+  - id: relacel.dockerfile.code-injection.pipe-to-shell
+    languages: [dockerfile]
+    severity: ERROR
+    message: A script is downloaded and run in one step, so whoever controls the server or network path runs code in the build. Download it, check its SHA-256 or signature, then run it.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $DL ... | $SH ...
+          - pattern: $DL ... | sudo ... $SH ...
+          - pattern: $SH -c "$($DL ...)"
+      - metavariable-regex:
+          metavariable: $DL
+          regex: ^(curl|wget)$
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^(sh|bash|zsh|dash|ash|python|python3|perl|ruby|node)$
+
+  - id: relacel.dockerfile.code-injection.remote-add-unverified
+    languages: [dockerfile]
+    severity: WARNING
+    message: ADD fetches a remote file into the image without checking it, so a changed or tampered download goes unnoticed. Add --checksum=sha256:... (or download with curl and verify with sha256sum -c).
+    metadata: {relacel-class: code-injection, relacel-severity: medium, cwe: ["CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: ADD ... $SRC $DEST
+      - pattern-not: ADD --checksum=$SUM $SRC $DEST
+      - metavariable-regex:
+          metavariable: $SRC
+          regex: ^https?://
+
+  - id: relacel.dockerfile.iac-insecure-transport.plain-http-download
+    languages: [dockerfile]
+    severity: WARNING
+    message: A file is downloaded over plain HTTP during the build, so it can be read or replaced on the network. Use an https:// URL.
+    metadata: {relacel-class: iac-insecure-transport, relacel-severity: medium, cwe: ["CWE-319", "CWE-494"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern: ADD ... $SRC $DEST
+          - metavariable-regex:
+              metavariable: $SRC
+              regex: ^http://(?!localhost|127\.0\.0\.1)
+      - patterns:
+          - pattern-either:
+              - pattern: curl ... $URL ...
+              - pattern: wget ... $URL ...
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^["']?http://(?!localhost|127\.0\.0\.1)
+
+  - id: relacel.dockerfile.iac-privileged.insecure-build-step
+    languages: [dockerfile]
+    severity: ERROR
+    message: RUN --security=insecure runs the build step without the sandbox, with the same power as a privileged container. Remove it and do the privileged work outside the image build.
+    metadata: {relacel-class: iac-privileged, relacel-severity: high, cwe: ["CWE-250"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern: RUN --security=insecure ...
+
+  - id: relacel.dockerfile.iac-open-ingress.expose-admin-port
+    languages: [dockerfile]
+    severity: WARNING
+    message: The image exposes a remote-administration port (SSH, Telnet, RDP, VNC or the Docker API). Do not run remote-admin services in containers; use docker exec or kubectl exec for access.
+    metadata: {relacel-class: iac-open-ingress, relacel-severity: medium, cwe: ["CWE-284"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern: EXPOSE ... $PORT ...
+      - metavariable-regex:
+          metavariable: $PORT
+          regex: ^(22|23|2375|2376|3389|5900)(/tcp)?$

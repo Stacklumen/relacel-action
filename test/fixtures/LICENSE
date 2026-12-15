@@ -1,0 +1,32 @@
+Relacel Rules Licence
+
+Copyright (c) 2026 Stacklumen LLC. All rights reserved.
+
+This licence covers the detection rules in this folder (rules/) and the test
+fixtures that prove them (test/fixtures/). The rest of this repository is
+under the MIT licence in the LICENSE file at its root.
+
+You may:
+
+  1. Read these rules and fixtures, so you know exactly what runs in your
+     continuous integration.
+  2. Run them, unmodified, through the Relacel Action, to scan code you own
+     or are allowed to scan, and send the results to Relacel.
+  3. Keep copies made by running the Action, such as a cache or a fork of this
+     repository used only to run the Action for yourself.
+
+You may not, without written permission from Stacklumen LLC:
+
+  1. Copy, adapt, translate or redistribute these rules or fixtures, in whole
+     or in part, except as allowed above.
+  2. Use them, or anything derived from them, in a product or service that
+     scans code for others, or that is offered to others as a scanning,
+     security or code-quality tool.
+  3. Remove or change this notice.
+
+These rules are provided "as is", without warranty of any kind. Stacklumen LLC
+is not liable for any claim, damage or other liability arising from them or
+their use. A finding, or the absence of one, is not a guarantee that code is
+or is not secure.
+
+Questions: support@stacklumen.com

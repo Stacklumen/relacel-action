@@ -1,0 +1,22 @@
+{
+  "pack": "php",
+  "kind": "code",
+  "languages": ["php"],
+  "classes": {
+    "sql-injection": ["relacel.php.sql-injection.request-data-in-query", "relacel.php.sql-injection.concatenated-query"],
+    "command-injection": ["relacel.php.command-injection.request-data-in-command", "relacel.php.command-injection.concatenated-command"],
+    "ldap-injection": ["relacel.php.ldap-injection.request-data-in-filter"],
+    "xpath-injection": ["relacel.php.xpath-injection.request-data-in-xpath"],
+    "xss": ["relacel.php.xss.request-data-echoed"],
+    "path-traversal": ["relacel.php.path-traversal.request-data-in-file-path"],
+    "ssrf": ["relacel.php.ssrf.request-data-in-url"],
+    "deserialization": ["relacel.php.deserialization.unserialize"],
+    "weak-crypto": ["relacel.php.weak-crypto.broken-cipher"],
+    "weak-hash": ["relacel.php.weak-hash.fast-password-hash"],
+    "hardcoded-credentials": ["relacel.php.hardcoded-credentials.assigned-secret"],
+    "insecure-randomness": ["relacel.php.insecure-randomness.weak-random-for-secret"],
+    "open-redirect": ["relacel.php.open-redirect.request-data-in-redirect"],
+    "xxe": ["relacel.php.xxe.entity-loading-enabled"],
+    "code-injection": ["relacel.php.code-injection.eval-dynamic-code", "relacel.php.code-injection.request-data-in-include", "relacel.php.code-injection.request-data-as-callable"]
+  }
+}

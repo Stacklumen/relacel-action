@@ -1,0 +1,18 @@
+Relacel Action
+Copyright (c) 2026 Stacklumen LLC. Code: MIT licence (LICENSE). Rules and fixtures: Relacel Rules Licence (rules/LICENSE).
+
+This repository contains no third-party code and no third-party rules. At run
+time the Action downloads, verifies (SHA-256, pinned in engines.lock.json) and
+runs these separately licensed programs, unmodified, from their own projects'
+GitHub releases. They are not part of this repository and are not
+redistributed by it:
+
+  OSV-Scanner   Apache License 2.0               https://github.com/google/osv-scanner
+  Opengrep      GNU LGPL 2.1                     https://github.com/opengrep/opengrep
+  Gitleaks      MIT License                      https://github.com/gitleaks/gitleaks
+  Trivy         Apache License 2.0               https://github.com/aquasecurity/trivy
+
+Each engine's own licence and notices are in its release and its repository.
+The data those engines fetch while they run (advisory databases, licence data,
+infrastructure checks) is fetched by them, in your CI, under its providers'
+terms; LICENSES.md lists them.

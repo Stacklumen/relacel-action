@@ -1,0 +1,998 @@
+# Relacel rule pack: JavaScript and TypeScript. Written by Stacklumen LLC for Relacel; MIT (see LICENSES.md).
+# Each rule: id relacel.javascript.<class>.<name>; metadata.relacel-class from rules/classes.json.
+rules:
+  - id: relacel.javascript.sql-injection.built-query
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A SQL query is built by joining or interpolating values into the string. Use placeholders and pass the values separately (or the driver's tagged sql template).
+    metadata: {relacel-class: sql-injection, relacel-severity: high, cwe: ["CWE-89"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: '`...${$X}...`'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: $C.escape(...)
+                - pattern-not: $C.escapeId(...)
+                - pattern-not: $C.escapeLiteral(...)
+                - pattern-not: $C.escapeIdentifier(...)
+                - pattern-not: Number(...)
+                - pattern-not: parseInt(...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!\d+$)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $C.escape(...)
+          - pattern: $C.escapeId(...)
+          - pattern: $C.escapeLiteral(...)
+          - pattern: $C.escapeIdentifier(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.$METHOD($SQL, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(query|execute|raw|whereRaw|orWhereRaw|havingRaw|orderByRaw|joinRaw|unsafe|prepare|\$queryRawUnsafe|\$executeRawUnsafe)$
+          - pattern-not: $DB.$METHOD({...}, ...)
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern-either:
+              - pattern: '$DB.$METHOD({..., text: $SQL, ...}, ...)'
+              - pattern: '$DB.$METHOD({..., sql: $SQL, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(query|execute)$
+          - focus-metavariable: $SQL
+
+  - id: relacel.javascript.command-injection.child-process-shell
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A shell command is built from values that are not constant, so they can add their own commands. Use execFile or spawn with an argument array and no shell.
+    metadata: {relacel-class: command-injection, relacel-severity: high, cwe: ["CWE-78"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: '`...${$X}...`'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+                - pattern-not: shellQuote.quote(...)
+                - pattern-not: quote(...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: shellQuote.quote(...)
+          - pattern: quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $CP from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          import $CP from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          $CP = require("$MOD");
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $CP.$FN($CMD, ...)
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(exec|execSync)$
+                      - patterns:
+                          - pattern: '$CP.$FN($CMD, ..., {..., shell: $SH, ...}, ...)'
+                          - pattern-not: '$CP.$FN($CMD, ..., {..., shell: false, ...}, ...)'
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(spawn|spawnSync|execFile|execFileSync)$
+                      - patterns:
+                          - pattern: '$CP.$FN("$SHELL", [..., "$FLAG", $CMD, ...], ...)'
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(spawn|spawnSync|execFile|execFileSync)$
+                          - metavariable-regex:
+                              metavariable: $SHELL
+                              regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|dash|cmd|cmd\.exe|powershell|pwsh)$
+                          - metavariable-regex:
+                              metavariable: $FLAG
+                              regex: ^(-c|/c|/C|-Command)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require("$MOD");
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $FN($CMD, ...)
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(exec|execSync)$
+                      - patterns:
+                          - pattern: '$FN($CMD, ..., {..., shell: $SH, ...}, ...)'
+                          - pattern-not: '$FN($CMD, ..., {..., shell: false, ...}, ...)'
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(spawn|spawnSync|execFile|execFileSync)$
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(node:)?child_process$
+          - focus-metavariable: $CMD
+
+  - id: relacel.javascript.ldap-injection.built-filter
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: An LDAP search filter is built from values that are not escaped, so they can change the filter. Escape each value (for example with ldap-escape) or build the filter from filter objects such as EqualityFilter.
+    metadata: {relacel-class: ldap-injection, relacel-severity: high, cwe: ["CWE-90"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: '`...${$X}...`'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: $E.filter`...`
+          - pattern: new $L.$FILTER(...)
+          - pattern: new $FILTER(...)
+          - pattern: $L.escapeFilter(...)
+          - pattern: escapeFilter(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import * as $LDAP from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import $LDAP from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import { ... } from "$MOD";
+                  ...
+              - pattern-inside: |
+                  $LDAP = require("$MOD");
+                  ...
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(ldapjs|ldapts)$
+          - pattern: $CLIENT.search($BASE, $OPTIONS, ...)
+          - focus-metavariable: $OPTIONS
+
+  - id: relacel.javascript.xpath-injection.built-expression
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: An XPath expression is built from values that are not constant, so they can change the query. Keep the expression constant and pass values as XPath variables.
+    metadata: {relacel-class: xpath-injection, relacel-severity: high, cwe: ["CWE-643"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: '`...${$X}...`'
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not: $A + $B
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $XP from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          import $XP from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          $XP = require("$MOD");
+                          ...
+                  - pattern: $XP.$FN($EXPR, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require("$MOD");
+                          ...
+                  - pattern: $FN($EXPR, ...)
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(xpath|fontoxpath)$
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(select|select1|evaluate|parse|evaluateXPath\w*)$
+          - focus-metavariable: $EXPR
+      - patterns:
+          - pattern: document.evaluate($EXPR, ...)
+          - focus-metavariable: $EXPR
+
+  - id: relacel.javascript.xss.dom-html-sink
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Markup built at run time is written into the page as HTML, so any script in it runs. Set textContent instead, or sanitize the markup (for example with DOMPurify) first.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.innerHTML += $X
+          - pattern: $EL.insertAdjacentHTML($POS, $X)
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+          - pattern: $DOC.createRange().createContextualFragment($X)
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: DOMPurify.sanitize(...)
+            - pattern-not: $P.sanitize(...)
+            - pattern-not: sanitizeHtml(...)
+            - pattern-not: escapeHtml(...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)
+
+  - id: relacel.javascript.xss.react-dangerous-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: dangerouslySetInnerHTML is given markup that is not sanitized, so any script in it runs. Render the value as text, or sanitize it (for example with DOMPurify) first.
+    metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern: '{__html: $X}'
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: DOMPurify.sanitize(...)
+            - pattern-not: $P.sanitize(...)
+            - pattern-not: sanitizeHtml(...)
+            - pattern-not: xss(...)
+
+  - id: relacel.javascript.xss.response-from-request
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is written into an HTML response without escaping (reflected XSS). Render it through an escaping template, escape it, or send it as JSON.
+    metadata: {relacel-class: xss, relacel-severity: high, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+      - pattern: ctx.params
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: escapeHtml(...)
+          - pattern: escape(...)
+          - pattern: $LIB.escape(...)
+          - pattern: $LIB.encode(...)
+          - pattern: sanitizeHtml(...)
+          - pattern: DOMPurify.sanitize(...)
+          - pattern: xss(...)
+          - pattern: filterXSS(...)
+          - pattern: encodeURIComponent(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($X)
+              - pattern: $RES.write($X, ...)
+              - pattern: $RES.end($X, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)(\.\w+\([^()]*\))*$
+          - pattern-not: $RES.send({...})
+          - pattern-not: $RES.send([...])
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: ctx.body = $X
+          - pattern-not: 'ctx.body = {...}'
+          - focus-metavariable: $X
+
+  - id: relacel.javascript.path-traversal.request-file-path
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A file path is built from request data, so "../" can reach files outside the intended folder. Keep only path.basename of the value, or resolve it under a fixed folder and check it stays there.
+    metadata: {relacel-class: path-traversal, relacel-severity: high, cwe: ["CWE-22"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+      - pattern: ctx.params
+      - pattern: $URL.searchParams.get(...)
+      - patterns:
+          - pattern: |
+              function $M(..., @$DEC(...) $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(Query|Param|Body|Headers)$
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: path.basename(...)
+          - pattern: basename(...)
+          - pattern: sanitizeFilename(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: $P.startsWith(...)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $FS from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          import $FS from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          $FS = require("$MOD");
+                          ...
+                  - pattern-either:
+                      - pattern: $FS.$FN($PATH, ...)
+                      - pattern: $FS.promises.$FN($PATH, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require("$MOD");
+                          ...
+                  - pattern: $FN($PATH, ...)
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^((node:)?fs(/promises)?|fs-extra)$
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|open|openSync|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|copyFile|copyFileSync|rename|renameSync|readJson|readJsonSync|outputFile|outputFileSync|remove|removeSync)$
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.sendFile($PATH, ...)
+              - pattern: $RES.download($PATH, ...)
+          - pattern-not: '$RES.$SEND($PATH, {..., root: $ROOT, ...}, ...)'
+          - pattern-not: '$RES.$SEND($PATH, $NAME, {..., root: $ROOT, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)$
+          - focus-metavariable: $PATH
+
+  - id: relacel.javascript.ssrf.request-url
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A server-side request goes to an address taken from the request, so it can reach internal services. Check the host against an allowlist first, or keep the host fixed and pass only encoded path parts.
+    metadata: {relacel-class: ssrf, relacel-severity: high, cwe: ["CWE-918"], owasp: ["A10:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+      - pattern: ctx.params
+      - pattern: $URL.searchParams.get(...)
+      - pattern: searchParams.get(...)
+      - pattern: formData.get(...)
+      - patterns:
+          - pattern: |
+              function $M(..., @$DEC(...) $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(Query|Param|Body|Headers)$
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $X'
+              - pattern: '`$PREFIX${$X}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^["'`]?https?://[^/"'`]+/
+      - pattern: encodeURIComponent(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW.has(new URL($U).$PART)
+              - pattern: $ALLOW.includes(new URL($U).$PART)
+              - pattern: isAllowedUrl($U)
+              - pattern: isAllowedHost($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: got($URL, ...)
+              - pattern: needle($M, $URL, ...)
+              - pattern: '$CLIENT({..., url: $URL, ...})'
+              - pattern: '$CLIENT.request({..., url: $URL, ...})'
+              - patterns:
+                  - pattern: $CLIENT.$M($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: ^(axios|got|superagent|needle|ky|undici|http|https)$
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(get|post|put|patch|delete|head|options|request|stream|fetch)$
+          - focus-metavariable: $URL
+
+  - id: relacel.javascript.deserialization.unsafe-deserializer
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This deserializer can rebuild functions and run code from the data it reads. Use JSON.parse (and validate the result), and js-yaml's default safe schema.
+    metadata: {relacel-class: deserialization, relacel-severity: critical, cwe: ["CWE-502"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S = require("$MOD");
+                  ...
+              - pattern-inside: |
+                  import $S from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import * as $S from "$MOD";
+                  ...
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(node-serialize|serialize-to-js|funcster|cryo)$
+          - pattern: $S.$FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(unserialize|deserialize|deepDeserialize|parse)$
+      - pattern: '$YAML.load($TEXT, {..., schema: $YAML.DEFAULT_FULL_SCHEMA, ...})'
+      - pattern: '$YAML.loadAll($TEXT, ..., {..., schema: $YAML.DEFAULT_FULL_SCHEMA, ...})'
+
+  - id: relacel.javascript.weak-crypto.broken-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: DES, 3DES, RC2, RC4, Blowfish, ECB mode and crypto.createCipher (no IV, weak key derivation) are broken or weak. Use AES-256-GCM with createCipheriv and a random IV.
+    metadata: {relacel-class: weak-crypto, relacel-severity: medium, cwe: ["CWE-327"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.createCipheriv($ALG, ...)
+              - pattern: $C.createDecipheriv($ALG, ...)
+              - pattern: createCipheriv($ALG, ...)
+              - pattern: createDecipheriv($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^["'`]?(des.*|rc2.*|rc4.*|bf|bf-.*|blowfish.*|cast.*|idea.*|.*-ecb)["'`]?$
+      - pattern: $C.createCipher(...)
+      - pattern: $C.createDecipher(...)
+      - pattern: CryptoJS.DES.$FN(...)
+      - pattern: CryptoJS.TripleDES.$FN(...)
+      - pattern: CryptoJS.RC4.$FN(...)
+      - pattern: CryptoJS.RC4Drop.$FN(...)
+      - pattern: '{..., mode: CryptoJS.mode.ECB, ...}'
+
+  - id: relacel.javascript.weak-hash.md5-sha1
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.createHash($ALG, ...)
+              - pattern: createHash($ALG, ...)
+              - pattern: $C.createHmac($ALG, ...)
+              - pattern: $C.subtle.digest($ALG, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^["'`]?(md2|md4|md5|sha1|sha-1|ripemd|ripemd160|rmd160)["'`]?$
+      - pattern: CryptoJS.MD5(...)
+      - pattern: CryptoJS.SHA1(...)
+
+  - id: relacel.javascript.hardcoded-credentials.assigned-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A password, secret or key is written into the code. Read it from the environment or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = $LITERAL
+          - pattern: $OBJ.$NAME = $LITERAL
+          - pattern: '{..., $NAME: $LITERAL, ...}'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^["']?[\w$]*?(password|passwd|pwd|secret|secretkey|secret_key|apikey|api_key|accesskey|access_key|privatekey|private_key|authtoken|auth_token|accesstoken|access_token|clientsecret|client_secret|secretorkey)["']?$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^(?i:["'](?!(changeme|change-me|example|placeholder|password|secret|test|xxx+|\*+|<.*>|\$\{.*\}|\{\{.*\}\})["'])(?![^"']*\s)(?!https?://)[^"'\s]{6,}["'])$
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^["'](?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+["'])
+      - focus-metavariable: $LITERAL
+
+  - id: relacel.javascript.hardcoded-credentials.jwt-literal-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A JSON Web Token is signed or checked with a secret written into the code, so anyone with the code can forge tokens. Read the secret from the environment or a secret store.
+    metadata: {relacel-class: hardcoded-credentials, relacel-severity: high, cwe: ["CWE-798"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $JWT.sign($PAYLOAD, "...", ...)
+          - pattern: $JWT.verify($TOKEN, "...", ...)
+      - metavariable-regex:
+          metavariable: $JWT
+          regex: ^(jwt|jsonwebtoken|jws|JWT)$
+
+  - id: relacel.javascript.insecure-randomness.math-random-secret
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Math.random is predictable, so a token, password or key made with it can be guessed. Use crypto.randomBytes, crypto.randomUUID or crypto.getRandomValues.
+    metadata: {relacel-class: insecure-randomness, relacel-severity: medium, cwe: ["CWE-338"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = <... Math.random() ...>
+          - pattern: $OBJ.$NAME = <... Math.random() ...>
+          - pattern: '{..., $NAME: <... Math.random() ...>, ...}'
+          - patterns:
+              - pattern-inside: |
+                  function $NAME(...) { ... }
+              - pattern: Math.random()
+          - patterns:
+              - pattern-inside: |
+                  $NAME = (...) => { ... }
+              - pattern: Math.random()
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(token|secret|password|passwd|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|reset_code|verificationcode|verification_code|invitecode|invite_code).*$
+
+  - id: relacel.javascript.open-redirect.redirect-to-request
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: The response redirects to an address taken from the request, so a link to this site can send people anywhere. Allow only paths on this site, or check the host against an allowlist.
+    metadata: {relacel-class: open-redirect, relacel-severity: medium, cwe: ["CWE-601"], owasp: ["A01:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+      - pattern: $URL.searchParams.get(...)
+      - pattern: searchParams.get(...)
+      - pattern: new URLSearchParams(...).get(...)
+      - pattern: formData.get(...)
+      - pattern: location.search
+      - pattern: location.hash
+      - pattern: window.location.search
+      - pattern: window.location.hash
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $X'
+              - pattern: '`$PREFIX${$X}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^["'`]?(https?://[^/"'`]+)?/[^/\\"'`]
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW.has($U)
+              - pattern: $ALLOW.includes($U)
+              - pattern: isSafeRedirect($U)
+              - pattern: isLocalUrl($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RES.redirect($URL)
+                      - pattern: $RES.redirect($STATUS, $URL)
+                      - pattern: $RES.location($URL)
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply|ctx|h)$
+              - pattern: redirect($URL, ...)
+              - pattern: NextResponse.redirect($URL, ...)
+              - pattern: Response.redirect($URL, ...)
+              - patterns:
+                  - pattern: $RES.$SET("$HEADER", $URL)
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: (?i)^location$
+              - pattern: '$RES.writeHead($STATUS, {..., Location: $URL, ...})'
+              - pattern: location.href = $URL
+              - pattern: window.location.href = $URL
+              - pattern: window.location = $URL
+              - pattern: document.location = $URL
+              - pattern: location.assign($URL)
+              - pattern: location.replace($URL)
+              - pattern: window.location.assign($URL)
+              - pattern: window.location.replace($URL)
+          - focus-metavariable: $URL
+
+  - id: relacel.javascript.xxe.libxml-entities
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The XML parser is told to expand entities or load external DTDs, so a document can read local files or reach internal hosts. Leave noent and dtdload off.
+    metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: '$LIB.$FN($XML, {..., noent: true, ...})'
+          - pattern: '$LIB.$FN($XML, {..., dtdload: true, ...})'
+          - pattern: '$FN($XML, {..., noent: true, ...})'
+          - pattern: '$FN($XML, {..., dtdload: true, ...})'
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(parseXml|parseXmlString|parseXmlAsync|parseXmlStringAsync|parseXmlStringSync)$
+
+  - id: relacel.javascript.code-injection.eval-like
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval, new Function, string timers and the vm module run text as code, and vm is not a security boundary. Parse the data (JSON.parse) or map it to fixed functions instead.
+    metadata: {relacel-class: code-injection, relacel-severity: high, cwe: ["CWE-95"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X)
+              - pattern: window.eval($X)
+              - pattern: globalThis.eval($X)
+              - pattern: new Function(..., $X)
+              - pattern: Function(..., $X)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern-not: '"..."'
+      - pattern: setTimeout($A + $B, ...)
+      - pattern: setInterval($A + $B, ...)
+      - pattern: setTimeout(`...${$A}...`, ...)
+      - pattern: setInterval(`...${$A}...`, ...)
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $VM from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          import $VM from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          $VM = require("$MOD");
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $VM.$FN($CODE, ...)
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(runInNewContext|runInThisContext|runInContext|compileFunction)$
+                      - pattern: new $VM.Script($CODE, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from "$MOD";
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require("$MOD");
+                          ...
+                  - pattern-either:
+                      - pattern: $FN($CODE, ...)
+                      - pattern: new $FN($CODE, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(runInNewContext|runInThisContext|runInContext|compileFunction|Script)$
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(node:)?vm$
+          - metavariable-pattern:
+              metavariable: $CODE
+              patterns:
+                - pattern-not: '"..."'
+
+  - id: relacel.javascript.template-injection.request-template
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is compiled as a template, so it can run code on the server. Keep templates fixed and pass request data in as values.
+    metadata: {relacel-class: template-injection, relacel-severity: critical, cwe: ["CWE-1336"], owasp: ["A03:2021"], confidence: high, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $ENGINE.$FN($TEMPLATE, ...)
+                  - metavariable-regex:
+                      metavariable: $ENGINE
+                      regex: ^(ejs|pug|jade|Handlebars|handlebars|hbs|Mustache|mustache|doT|dot|eta|Eta|_|lodash)$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(render|compile|precompile|template|renderString)$
+              - pattern: $ENV.renderString($TEMPLATE, ...)
+              - pattern: $LIQUID.parseAndRender($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+
+  - id: relacel.javascript.tls-verification-disabled.reject-unauthorized
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate checks are turned off, so anyone on the network can read and change the traffic. Leave rejectUnauthorized on and pass the CA certificate if needed.
+    metadata: {relacel-class: tls-verification-disabled, relacel-severity: high, cwe: ["CWE-295"], owasp: ["A02:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: '{..., rejectUnauthorized: false, ...}'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: relacel.javascript.insecure-cookie.flags-off
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A session or auth cookie is set without Secure or with HttpOnly off, so it can travel over plain HTTP or be read by page scripts. Set secure and httpOnly to true.
+    metadata: {relacel-class: insecure-cookie, relacel-severity: medium, cwe: ["CWE-614", "CWE-1004"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$RES.cookie($COOKIE, $V, {..., secure: false, ...})'
+              - pattern: '$RES.cookie($COOKIE, $V, {..., httpOnly: false, ...})'
+              - pattern: '$RES.cookies.set($COOKIE, $V, {..., secure: false, ...})'
+              - pattern: '$RES.cookies.set($COOKIE, $V, {..., httpOnly: false, ...})'
+              - pattern: 'cookies().set($COOKIE, $V, {..., secure: false, ...})'
+              - pattern: 'cookies().set($COOKIE, $V, {..., httpOnly: false, ...})'
+          - metavariable-regex:
+              metavariable: $COOKIE
+              regex: (?i)^.*(sess|sid|auth|token|jwt|login|remember).*$
+      - pattern: 'session({..., cookie: {..., secure: false, ...}, ...})'
+      - pattern: 'session({..., cookie: {..., httpOnly: false, ...}, ...})'
+      - pattern: 'cookieSession({..., secure: false, ...})'
+      - pattern: 'cookieSession({..., httpOnly: false, ...})'
+
+  - id: relacel.javascript.cors-misconfiguration.reflected-origin-credentials
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: CORS accepts any origin while allowing credentials, so any website can make signed-in requests and read the answers. List the allowed origins explicitly.
+    metadata: {relacel-class: cors-misconfiguration, relacel-severity: high, cwe: ["CWE-942"], owasp: ["A05:2021"], confidence: high, source: relacel}
+    pattern-either:
+      - pattern: 'cors({..., origin: true, ..., credentials: true, ...})'
+      - pattern: '$APP.enableCors({..., origin: true, ..., credentials: true, ...})'
+      - pattern: '$APP.register($PLUGIN, {..., origin: true, ..., credentials: true, ...})'
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.$SET("$HEADER", $REQ.headers.origin)
+              - pattern: $RES.$SET("$HEADER", $REQ.header("origin"))
+              - pattern: $RES.$SET("$HEADER", $REQ.get("origin"))
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $ORIGIN = $REQ.headers.origin;
+                          ...
+                      - pattern-inside: |
+                          const { origin: $ORIGIN } = $REQ.headers;
+                          ...
+                  - pattern: $RES.$SET("$HEADER", $ORIGIN)
+                  - pattern-not-inside: |
+                      if (<... $ALLOW.includes($ORIGIN) ...>) { ... }
+                  - pattern-not-inside: |
+                      if (<... $ALLOW.has($ORIGIN) ...>) { ... }
+          - metavariable-regex:
+              metavariable: $HEADER
+              regex: (?i)^access-control-allow-origin$
+
+  - id: relacel.javascript.jwt-misuse.weak-verification
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The token check accepts unsigned tokens ("none") or ignores expiry, so forged or stale tokens pass. List only the algorithms you sign with and keep expiry checks on.
+    metadata: {relacel-class: jwt-misuse, relacel-severity: high, cwe: ["CWE-347"], owasp: ["A07:2021"], confidence: high, source: relacel}
+    patterns:
+      - pattern-either:
+          - pattern: '$JWT.verify($TOKEN, $KEY, {..., algorithms: [..., "none", ...], ...}, ...)'
+          - pattern: '$JWT.verify($TOKEN, $KEY, {..., ignoreExpiration: true, ...}, ...)'
+          - pattern: '$JWT.verify($TOKEN, {..., ignoreExpiration: true, ...})'
+          - pattern: '$JWT.sign($PAYLOAD, $KEY, {..., algorithm: "none", ...}, ...)'
+      - metavariable-regex:
+          metavariable: $JWT
+          regex: (?i)^.*(jwt|jws|jsonwebtoken).*$
+
+  - id: relacel.javascript.nosql-injection.request-in-query
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data goes straight into a MongoDB query, so an object with an operator such as $ne can change what it matches. Convert each value to the expected type (String(...)) or validate the body with a schema first.
+    metadata: {relacel-class: nosql-injection, relacel-severity: high, cwe: ["CWE-943"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: String(...)
+          - pattern: $X.toString()
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: sanitize(...)
+          - pattern: mongoSanitize.sanitize(...)
+          - pattern: new ObjectId(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $SCHEMA.parse(...)
+                  - pattern: $SCHEMA.safeParse(...)
+                  - pattern: $SCHEMA.validateSync(...)
+              - pattern-not: JSON.parse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $MODEL.$FN($QUERY, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndRemove|findOneAndReplace|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|exists)$
+          - pattern-not: $MODEL.$FN(($...ARGS) => $BODY, ...)
+          - pattern-not: $MODEL.$FN(function ($...ARGS) { ... }, ...)
+          - focus-metavariable: $QUERY
+
+  - id: relacel.javascript.prototype-pollution.unguarded-deep-merge
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A recursive merge copies every key from its source, including "__proto__" and "constructor", so input can change Object.prototype for the whole app. Skip those keys, or merge into Object.create(null) or a Map.
+    metadata: {relacel-class: prototype-pollution, relacel-severity: medium, cwe: ["CWE-1321"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    patterns:
+      - pattern-inside: |
+          function $MERGE(...) { ... }
+      - pattern-inside: |
+          function $MERGE(...) { ... $MERGE(...); ... }
+      - pattern-either:
+          - pattern-inside: |
+              for (const $KEY in $SRC) { ... }
+          - pattern-inside: |
+              for (let $KEY in $SRC) { ... }
+          - pattern-inside: |
+              for (var $KEY in $SRC) { ... }
+          - pattern-inside: |
+              for (const $KEY of Object.keys($SRC)) { ... }
+          - pattern-inside: |
+              Object.keys($SRC).forEach(($KEY) => { ... })
+      - pattern: $DST[$KEY] = $SRC[$KEY]
+      - pattern-not-inside: |
+          if (<... "__proto__" ...>) continue;
+          ...
+      - pattern-not-inside: |
+          if (<... "__proto__" ...>) return;
+          ...
+      - pattern-not-inside: |
+          if (<... "__proto__" ...>) { ... }
+          ...
+      - pattern-not-inside: |
+          if (<... $UNSAFE.has($KEY) ...>) continue;
+          ...
+      - pattern-not-inside: |
+          if (<... $UNSAFE.includes($KEY) ...>) continue;
+          ...
+
+  - id: relacel.javascript.prototype-pollution.request-key-assignment
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: An object key taken from the request is used two levels deep, so "__proto__" as the key changes Object.prototype for the whole app. Reject "__proto__", "constructor" and "prototype", or store the data in a Map.
+    metadata: {relacel-class: prototype-pollution, relacel-severity: high, cwe: ["CWE-1321"], owasp: ["A03:2021"], confidence: medium, source: relacel}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $K === "__proto__"
+              - pattern: $K !== "__proto__"
+              - pattern: $UNSAFE.has($K)
+              - pattern: $UNSAFE.includes($K)
+          - focus-metavariable: $K
+    pattern-sinks:
+      - patterns:
+          - pattern: $OBJ[$KEY][$KEY2] = $VALUE
+          - focus-metavariable: $KEY
