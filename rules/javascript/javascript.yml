@@ -626,10 +626,11 @@ rules:
       - metavariable-regex:
           metavariable: $LITERAL
           regex: ^["'](?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+["'])
-      # Labels, not credentials: a lowercase word or hyphenated words ('preview', 'user-token'), or a value that says it is not real.
+      # Labels, not credentials: a lowercase word or hyphenated words ('preview', 'user-token'), a value that says it is
+      # not real, or a run anyone would type as a stand-in (0123456789abcdef..., xxxx).
       - metavariable-regex:
           metavariable: $LITERAL
-          regex: ^["'](?![a-z]+(-[a-z]+)*["'])(?!(?i:(test|fake|dummy|mock|example|sample|demo|preview|placeholder|your|dev|local)[-_]))
+          regex: ^["'](?![a-z]+(-[a-z]+)*["'])(?!(?i:(test|fake|dummy|mock|example|sample|demo|preview|placeholder|your|dev|local)[-_]))(?![^"']*(?i:0123456789|12345678|abcdefgh|xxxx))
       - focus-metavariable: $LITERAL
 
   - id: relacel.javascript.hardcoded-credentials.jwt-literal-secret

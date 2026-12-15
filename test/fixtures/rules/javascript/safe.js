@@ -105,6 +105,7 @@ function webhookSignature(secret, body) {
 }
 
 const previewClient = { clientSecret: "preview", accessToken: "user-token", apiKey: "test-key-0001" };
+const PREVIEW_SIGNING_SECRET = "0123456789abcdef0123456789abcdef";
 
 app.post("/restore", (req, res) => {
   const state = JSON.parse(req.body.state);
@@ -213,4 +214,4 @@ function authenticate(token) {
 
 const agent = new https.Agent({ ca: fs.readFileSync("/etc/ssl/internal-ca.pem") });
 
-module.exports = { webhookSignature, previewClient, app, seal, passwordDigest, etag, issueToken, newResetToken, shuffleCards, deepMerge, authenticate, agent, mailer, DB_PASSWORD, PLACEHOLDER_PASSWORD, passwordLabel, forgotPassword };
+module.exports = { webhookSignature, previewClient, PREVIEW_SIGNING_SECRET, app, seal, passwordDigest, etag, issueToken, newResetToken, shuffleCards, deepMerge, authenticate, agent, mailer, DB_PASSWORD, PLACEHOLDER_PASSWORD, passwordLabel, forgotPassword };
