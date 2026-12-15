@@ -88,6 +88,24 @@ app.get("/proxy", async (req, res) => {
   res.json({ data: upstream.data, status: checked.status });
 });
 
+const isoOf = (column) => `to_char(${column}, 'YYYY-MM-DD')`;
+
+app.get("/report", async (req, res) => {
+  /* A helper called with constants only writes SQL the code chose; String.raw is not a database. */
+  const rows = await sql.unsafe(isoOf("created_at"));
+  const digits = String.raw`\d{${Number(req.query.n)}}`;
+  /* An answer that names a url is not a request to it. */
+  const answer = json({ url: req.query.next, rows, digits });
+  res.json(answer);
+});
+
+function webhookSignature(secret, body) {
+  /* HMAC-SHA1 (webhook signatures, TOTP) is not a bare digest. */
+  return crypto.createHmac("sha1", secret).update(body).digest("hex");
+}
+
+const previewClient = { clientSecret: "preview", accessToken: "user-token", apiKey: "test-key-0001" };
+
 app.post("/restore", (req, res) => {
   const state = JSON.parse(req.body.state);
   const config = yaml.load(req.body.config);
@@ -195,4 +213,4 @@ function authenticate(token) {
 
 const agent = new https.Agent({ ca: fs.readFileSync("/etc/ssl/internal-ca.pem") });
 
-module.exports = { app, seal, passwordDigest, etag, issueToken, newResetToken, shuffleCards, deepMerge, authenticate, agent, mailer, DB_PASSWORD, PLACEHOLDER_PASSWORD, passwordLabel, forgotPassword };
+module.exports = { webhookSignature, previewClient, app, seal, passwordDigest, etag, issueToken, newResetToken, shuffleCards, deepMerge, authenticate, agent, mailer, DB_PASSWORD, PLACEHOLDER_PASSWORD, passwordLabel, forgotPassword };

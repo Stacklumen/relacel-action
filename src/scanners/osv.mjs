@@ -96,7 +96,19 @@ export function devOnly(root, manifests) {
   return out;
 }
 
-export async function scanSca({bin, root, timeoutMs}) {
+/** Leave out the lockfiles the repository said to ignore (never the defaults: every lockfile is read). */
+export function dropIgnored(osv, ignored) {
+  const counts = {};
+  if (!ignored || !Array.isArray(osv?.results)) return counts;
+  osv.results = osv.results.filter((r) => {
+    const skip = ignored(String(r.source?.path ?? ''));
+    if (skip) counts.ignored = (counts.ignored ?? 0) + 1;
+    return !skip;
+  });
+  return counts;
+}
+
+export async function scanSca({bin, root, timeoutMs, ignored = null}) {
   const args = ['scan', 'source', '-r', '--format', 'json', '--licenses', '--allow-no-lockfiles', '--x-plugins', 'swift/podfilelock', '--call-analysis=go', root];
   const res = await run(bin, args, {cwd: root, timeoutMs});
   const out = parseJson(res.stdout);
@@ -105,5 +117,7 @@ export async function scanSca({bin, root, timeoutMs}) {
     if (res.code === 128) return {status: 'ok', osv: {results: []}, reason: null};
     return {status: 'failed', reason: res.timedOut ? 'Timed out.' : clip(res.stderr || `exit ${res.code}`, 500), osv: null};
   }
-  return {status: 'ok', reason: null, osv: prune(out, root)};
+  const osv = prune(out, root);
+  const setAside = dropIgnored(osv, ignored);
+  return {status: 'ok', reason: null, osv, setAside};
 }

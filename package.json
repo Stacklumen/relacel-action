@@ -1,6 +1,6 @@
 {
   "name": "relacel-action",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Relacel security scanning in your own CI: dependencies, code, secrets and infrastructure, sent to Relacel for triage and release gates.",
   "type": "module",

@@ -43,6 +43,8 @@ export function summaryMarkdown({engines, detected, answer, envelopePath}) {
   if (gate?.counts?.new) lines.push('', `New on this ${answer.data.scope === 'change' ? 'change' : 'commit'}: ${SEV.map((s) => `${gate.counts.new[s] ?? 0} ${s}`).join(', ')}.`);
   lines.push('', '| Engine | Version | Result | Time |', '| --- | --- | --- | --- |');
   for (const e of engines) lines.push(`| ${e.id}${e.packs?.length ? ` (${e.packs.map((p) => p.id).join(', ')})` : ''} | ${e.version ?? ''} | ${e.status}${e.reason ? `: ${clip(e.reason, 120)}` : ''} | ${e.durationMs != null ? `${Math.round(e.durationMs / 100) / 10}s` : ''} |`);
+  const aside = engines.filter((e) => e.setAside && Object.keys(e.setAside).length).map((e) => `${e.id}: ${Object.entries(e.setAside).map(([why, n]) => `${n} ${why}`).join(', ')}`);
+  if (aside.length) lines.push('', `Set aside (not your code, or not a secret): ${aside.join('; ')}.`);
   const gaps = detected.languages.filter((l) => !l.pack).map((l) => l.name);
   if (gaps.length) lines.push('', `No rule pack yet for: ${gaps.join(', ')} (dependencies and secrets are still checked).`);
   const unread = detected.manifests.filter((m) => !m.readable);

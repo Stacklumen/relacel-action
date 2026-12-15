@@ -361,9 +361,9 @@ rules:
 
   - id: relacel.cpp.weak-hash.md5-sha1
     languages: [c, cpp]
-    severity: WARNING
+    severity: INFO
     message: MD5, MD4 and SHA-1 are broken for security. Use SHA-256 or better, and a password hash (Argon2, scrypt, bcrypt or PBKDF2 with many rounds) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     patterns:
       - pattern-either:
           - patterns:

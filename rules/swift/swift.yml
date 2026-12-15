@@ -277,9 +277,9 @@ rules:
 
   - id: relacel.swift.weak-hash.md5-sha1
     languages: [swift]
-    severity: WARNING
+    severity: INFO
     message: MD5 and SHA-1 are broken for security. Use SHA256 from CryptoKit, and a password hash (PBKDF2 with many rounds, scrypt or Argon2) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     pattern-either:
       - pattern: CC_MD5(...)
       - pattern: CC_MD5_Init(...)

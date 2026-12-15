@@ -26,6 +26,11 @@ export function renderResults(list: HTMLElement, items: Comment[]): void {
   }
 }
 
+export function renderCard(card: HTMLElement, item: Comment): void {
+  // ruleid: relacel.javascript.xss.dom-html-sink
+  card.innerHTML = `<p class="who">${escapeHtml(item.author)}</p><p>${item.body}</p>`;
+}
+
 export function showSearchTerm(): void {
   const term = new URLSearchParams(location.search).get("q");
   // ruleid: relacel.javascript.xss.dom-html-sink

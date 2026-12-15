@@ -33,7 +33,7 @@ function hashOfLine(root, uri, line, cache) {
 
 const SKIP = ['node_modules', 'vendor', '.git', '.terraform'];
 
-export async function scanConfig({bin, root, timeoutMs}) {
+export async function scanConfig({bin, root, timeoutMs, skip = null}) {
   const dir = mkdtempSync(join(tmpdir(), 'relacel-tv-'));
   const report = join(dir, 'config.sarif');
   try {
@@ -49,6 +49,15 @@ export async function scanConfig({bin, root, timeoutMs}) {
        Each result gets the same line hash the code engine's results carry, so the two can be matched on the server. */
     const cache = new Map();
     const seen = new Map();
+    /* Test fixtures, generated and ignored files (paths.mjs skipCode): left out, counted. */
+    const setAside = {};
+    for (const run of sarif.runs ?? []) {
+      run.results = (run.results ?? []).filter((r) => {
+        const why = skip ? skip(String(r.locations?.[0]?.physicalLocation?.artifactLocation?.uri ?? '').replace(/^\.\//, '')) : null;
+        if (why) setAside[why] = (setAside[why] ?? 0) + 1;
+        return !why;
+      });
+    }
     for (const r of sarif.runs?.[0]?.results ?? []) {
       const msg = /Message: ([^\n]+)/.exec(r.message?.text ?? '')?.[1];
       if (msg) r.message.text = clip(msg, 500);
@@ -61,7 +70,7 @@ export async function scanConfig({bin, root, timeoutMs}) {
         r.partialFingerprints = {...(r.partialFingerprints ?? {}), primaryLocationLineHash: `${h}:${n}`};
       }
     }
-    return {status: 'ok', reason: null, sarif};
+    return {status: 'ok', reason: null, sarif, setAside};
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

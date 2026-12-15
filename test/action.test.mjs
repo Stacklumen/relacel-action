@@ -187,10 +187,12 @@ test('the envelope: its schema, what each engine did, and which manifests were r
     sarif: [],
     osv: {results: [{source: {path: 'requirements.txt', type: 'lockfile'}, packages: []}]},
     secrets: [],
+    secretsSetAside: [{fingerprint: 'f'.repeat(32), reason: 'publishable'}],
     devOnly: {},
   });
   assert.equal(env.schema, SCHEMA);
   assert.equal(env.manifests[0].read, true);
+  assert.deepEqual(env.results.secretsSetAside, [{fingerprint: 'f'.repeat(32), reason: 'publishable'}], 'set-aside matches travel as fingerprints and reasons');
   const back = JSON.parse(gunzipSync(gzipEnvelope(env)).toString('utf8'));
   assert.deepEqual(back, env);
 });
@@ -209,8 +211,9 @@ test('an envelope too large is cut from the least severe up, and says so', () =>
 
 test('the report: the job summary, annotations, and the commit a pull request’s check belongs on', () => {
   const answer = {ok: true, data: {scope: 'change', url: 'https://www.relacel.com/app/queue/change?owner=acme&repo=site&number=12', gate: {result: 'fail', reasons: ['1 new finding at high or above on this change: SQL injection (api/db.py:14).'], counts: {new: {critical: 0, high: 1, medium: 0, low: 0, unknown: 0}}}, newFindings: [{title: 'SQL injection', severity: 'high', kind: 'sast', path: 'api/db.py', line: 14, engine: 'opengrep', rule: 'relacel.python.sql-injection.formatted-query'}]}};
-  const md = summaryMarkdown({engines: [{id: 'opengrep', version: '2.1.0', status: 'ok', durationMs: 1200, packs: [{id: 'python'}]}], detected: {...detected, languages: [...detected.languages, {id: 'lua', name: 'Lua', files: 1, bytes: 1, pack: null}]}, answer});
+  const md = summaryMarkdown({engines: [{id: 'opengrep', version: '2.1.0', status: 'ok', durationMs: 1200, packs: [{id: 'python'}]}, {id: 'gitleaks', version: '8.30.1', status: 'ok', durationMs: 900, setAside: {publishable: 3, generated: 2}}], detected: {...detected, languages: [...detected.languages, {id: 'lua', name: 'Lua', files: 1, bytes: 1, pack: null}]}, answer});
   assert.match(md, /Relacel security: Blocked/);
+  assert.match(md, /Set aside \(not your code, or not a secret\): gitleaks: 3 publishable, 2 generated\./);
   assert.match(md, /No rule pack yet for: Lua/);
   assert.match(md, /Open in Relacel/);
   const [a] = annotationsOf(answer);

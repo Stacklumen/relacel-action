@@ -4,9 +4,13 @@
  * Relacel starts) take, so the two produce the same envelope from the same
  * engines, rule packs and commands.
  *
- *   1. what is here: languages, infrastructure, manifests (languages.mjs)
+ *   1. what is here: languages, infrastructure, manifests (languages.mjs),
+ *      and which paths are generated, tests or ignored (paths.mjs and the
+ *      repository's optional .relacel.yml)
  *   2. the engines, downloaded at pinned versions and verified (install.mjs)
- *   3. dependencies, code, secrets and infrastructure, scanned (scanners/)
+ *   3. dependencies, code, secrets and infrastructure, scanned (scanners/);
+ *      what is not the repository's own code, or not a secret, is set aside
+ *      and counted, never sent as a finding
  *   4. one envelope, bounded (envelope.mjs)
  *
  * Sending it, and what happens to the answer, is the caller's.
@@ -19,6 +23,7 @@ import {scanSca, devOnly} from './scanners/osv.mjs';
 import {scanSecrets} from './scanners/gitleaks.mjs';
 import {scanConfig, scanImages} from './scanners/trivy.mjs';
 import {buildEnvelope, fit} from './envelope.mjs';
+import {codeExcludes, pathRules, repoConfig} from './paths.mjs';
 
 export const ENGINES = ['osv-scanner', 'opengrep', 'gitleaks', 'trivy'];
 
@@ -65,9 +70,12 @@ export async function scan({
   say.group('What is in this repository');
   const files = await listFiles(root);
   const detected = await detect(root, {files});
+  const config = repoConfig(root, {extraIgnore: exclude});
+  const paths = pathRules(root, config);
   say.info(`Languages: ${detected.languages.map((l) => `${l.name} (${l.files})`).join(', ') || 'none'}`);
   say.info(`Infrastructure: ${detected.infra.map((i) => `${i.name} (${i.files})`).join(', ') || 'none'}`);
   say.info(`Manifests: ${detected.manifests.length}; rule packs: ${detected.packs.join(', ') || 'none'}`);
+  if (config.ignore.length || config.include.length || config.tests === 'scan') say.info(`Paths: ${config.ignore.length} ignored, ${config.include.length} included${config.tests === 'scan' ? ', test files scanned' : ''}`);
   say.end();
 
   say.group('Installing the engines (pinned, verified)');
@@ -90,16 +98,21 @@ export async function scan({
 
   say.group('Scanning');
   const [sca, sast, secrets, iac, img] = await Promise.all([
-    !enabled.has('osv-scanner') ? null : bins['osv-scanner'] ? timed('osv-scanner', () => scanSca({bin: bins['osv-scanner'], root, timeoutMs})) : missing('osv-scanner'),
-    !enabled.has('opengrep') ? null : bins.opengrep ? timed('opengrep', () => scanSast({bin: bins.opengrep, root, packs: detected.packs, extraConfigs, exclude, timeoutMs, snippets, version: ver('opengrep')})) : missing('opengrep'),
-    !enabled.has('gitleaks') ? null : bins.gitleaks ? timed('gitleaks', () => scanSecrets({bin: bins.gitleaks, root, history, tracked: files, timeoutMs, deepen, shallowNote})) : missing('gitleaks'),
-    !enabled.has('trivy') ? null : !detected.infra.length ? skipped('trivy', 'No infrastructure files here.') : bins.trivy ? timed('trivy', () => scanConfig({bin: bins.trivy, root, timeoutMs})) : missing('trivy'),
+    !enabled.has('osv-scanner') ? null : bins['osv-scanner'] ? timed('osv-scanner', () => scanSca({bin: bins['osv-scanner'], root, timeoutMs, ignored: paths.ignored})) : missing('osv-scanner'),
+    !enabled.has('opengrep') ? null : bins.opengrep ? timed('opengrep', () => scanSast({bin: bins.opengrep, root, packs: detected.packs, extraConfigs, exclude: codeExcludes(config), skip: paths.skipCode, timeoutMs, snippets, version: ver('opengrep')})) : missing('opengrep'),
+    !enabled.has('gitleaks') ? null : bins.gitleaks ? timed('gitleaks', () => scanSecrets({bin: bins.gitleaks, root, history, tracked: files, timeoutMs, deepen, shallowNote, paths})) : missing('gitleaks'),
+    !enabled.has('trivy') ? null : !detected.infra.length ? skipped('trivy', 'No infrastructure files here.') : bins.trivy ? timed('trivy', () => scanConfig({bin: bins.trivy, root, timeoutMs, skip: paths.skipCode})) : missing('trivy'),
     enabled.has('trivy') && images.length && bins.trivy ? timed('trivy-image', () => scanImages({bin: bins.trivy, images, timeoutMs})) : null,
   ]);
   say.end();
 
   const engines = [];
-  const add = (r, v) => r && engines.push({id: r.id, version: v, status: r.status, reason: r.reason ?? null, durationMs: r.durationMs ?? 0, ...(r.packs ? {packs: r.packs} : {}), ...(r.parseErrors ? {parseErrors: r.parseErrors} : {})});
+  /* What each engine set aside, by reason (generated, test, ignored, publishable ...): counts only. */
+  const asideOf = (r) => {
+    const c = r?.setAsideCounts ?? r?.setAside;
+    return c && !Array.isArray(c) && Object.keys(c).length ? {setAside: c} : {};
+  };
+  const add = (r, v) => r && engines.push({id: r.id, version: v, status: r.status, reason: r.reason ?? null, durationMs: r.durationMs ?? 0, ...(r.packs ? {packs: r.packs} : {}), ...(r.parseErrors ? {parseErrors: r.parseErrors} : {}), ...asideOf(r)});
   add(sca, ver('osv-scanner'));
   add(sast, ver('opengrep'));
   add(secrets, ver('gitleaks'));
@@ -124,6 +137,7 @@ export async function scan({
       sarif,
       osv,
       secrets: secrets?.secrets ?? [],
+      secretsSetAside: secrets?.setAside ?? [],
       devOnly: devOnly(root, detected.manifests),
     }),
   );

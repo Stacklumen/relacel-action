@@ -23,4 +23,6 @@ jobs:
         run: echo "OPENGREP=$(node scripts/install-engine.mjs opengrep)" >> "$GITHUB_ENV"
       - name: Install the dependency engine (pinned, verified)
         run: echo "OSV_SCANNER=$(node scripts/install-engine.mjs osv-scanner)" >> "$GITHUB_ENV"
+      - name: Install the secrets engine (pinned, verified)
+        run: echo "GITLEAKS=$(node scripts/install-engine.mjs gitleaks)" >> "$GITHUB_ENV"
       - run: npm test

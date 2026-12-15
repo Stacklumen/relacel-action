@@ -40,7 +40,7 @@ inputs:
     description: Paths to rule files of your own to run beside Relacel's packs, comma separated.
     default: ''
   paths-ignore:
-    description: Paths or globs the code engine skips, comma separated.
+    description: Paths or globs every engine skips, comma separated, beside the defaults (build output, vendored code, test files for the code engines) and a .relacel.yml's ignore list.
     default: ''
   sarif-output:
     description: Write the code and infrastructure results here as SARIF too (for your own upload to GitHub code scanning).

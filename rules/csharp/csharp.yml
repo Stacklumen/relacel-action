@@ -828,9 +828,9 @@ rules:
 
   - id: relacel.csharp.weak-hash.md5-sha1
     languages: [csharp]
-    severity: WARNING
+    severity: INFO
     message: MD5 and SHA-1 are broken for security use. Use SHA256 or better, and a password hash (PBKDF2 via Rfc2898DeriveBytes.Pbkdf2, or ASP.NET Core's PasswordHasher) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     pattern-either:
       - pattern: MD5.Create(...)
       - pattern: SHA1.Create(...)

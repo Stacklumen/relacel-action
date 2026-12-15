@@ -151,9 +151,9 @@ rules:
 
   - id: relacel.bash.weak-hash.md5-sha1-checksum
     languages: [bash]
-    severity: WARNING
+    severity: INFO
     message: A download or file is checked with MD5 or SHA-1, which can be forged to match. Check it with sha256sum -c (or shasum -a 256 -c) against a published SHA-256.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328", "CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328", "CWE-494"], owasp: ["A08:2021"], confidence: high, source: relacel}
     pattern-either:
       - pattern: md5sum ... -c ...
       - pattern: md5sum ... --check ...

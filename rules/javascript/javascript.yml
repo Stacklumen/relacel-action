@@ -37,6 +37,14 @@ rules:
               metavariable: $REQ
               regex: ^(req|request|ctx\.request)$
     pattern-sanitizers:
+      # A helper called with constants only (ISO('created_at')) returns SQL the code wrote, not a value from outside.
+      - patterns:
+          - pattern-either:
+              - pattern: $F("...")
+              - pattern: $F("...", "...")
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^[A-Za-z_$][\w$]*$
       - pattern-either:
           - pattern: $C.escape(...)
           - pattern: $C.escapeId(...)
@@ -51,6 +59,10 @@ rules:
               metavariable: $METHOD
               regex: ^(query|execute|raw|whereRaw|orWhereRaw|havingRaw|orderByRaw|joinRaw|unsafe|prepare|\$queryRawUnsafe|\$executeRawUnsafe)$
           - pattern-not: $DB.$METHOD({...}, ...)
+          # String.raw`...` and the other built-ins are not databases.
+          - metavariable-regex:
+              metavariable: $DB
+              regex: ^(?!(String|RegExp|Array|Object|JSON|Math|Reflect|Promise|path|url|URL)$)
           - focus-metavariable: $SQL
       - patterns:
           - pattern-either:
@@ -289,13 +301,22 @@ rules:
           metavariable: $X
           patterns:
             - pattern-not: '"..."'
+            - pattern-not: $O.innerHTML
+            - pattern-not: $O.outerHTML
             - pattern-not: DOMPurify.sanitize(...)
             - pattern-not: $P.sanitize(...)
+            - pattern-not: sanitize(...)
             - pattern-not: sanitizeHtml(...)
+            - pattern-not: sanitizeMarkup(...)
             - pattern-not: escapeHtml(...)
+            - pattern-not: escHtml(...)
       - metavariable-regex:
           metavariable: $X
           regex: ^(?![A-Z][A-Z0-9_]*$)
+      # A template literal is reported only when one of its values is not escaped.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?:(?!`)|[\s\S]*?\$\{(?!\s*(?:esc|escHtml|escapeHtml|escapeHTML|escapeAttr|escAttr|htmlEscape|encodeHTML|encodeURIComponent)\())
 
   - id: relacel.javascript.xss.react-dangerous-html
     languages: [javascript, typescript]
@@ -304,6 +325,9 @@ rules:
     metadata: {relacel-class: xss, relacel-severity: medium, cwe: ["CWE-79"], owasp: ["A03:2021"], confidence: medium, source: relacel}
     patterns:
       - pattern: '{__html: $X}'
+      # A <style> element's text is CSS: it cannot hold markup that runs.
+      - pattern-not-inside: <style ... />
+      - pattern-not-inside: <style ...>...</style>
       - metavariable-pattern:
           metavariable: $X
           patterns:
@@ -312,6 +336,9 @@ rules:
             - pattern-not: $P.sanitize(...)
             - pattern-not: sanitizeHtml(...)
             - pattern-not: xss(...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)
 
   - id: relacel.javascript.xss.response-from-request
     languages: [javascript, typescript]
@@ -495,7 +522,12 @@ rules:
               - pattern: axios($URL, ...)
               - pattern: got($URL, ...)
               - pattern: needle($M, $URL, ...)
-              - pattern: '$CLIENT({..., url: $URL, ...})'
+              - patterns:
+                  - pattern: '$CLIENT({..., url: $URL, ...})'
+                  # json({url}), redirect({url}) and the like answer with a url; only an HTTP client fetches one.
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: (?i)^(\$?fetch|ofetch|axios|got|request|superagent|needle|ky|undici|wretch|\w*(Client|Request|Fetch|Http))$
               - pattern: '$CLIENT.request({..., url: $URL, ...})'
               - patterns:
                   - pattern: $CLIENT.$M($URL, ...)
@@ -559,15 +591,15 @@ rules:
 
   - id: relacel.javascript.weak-hash.md5-sha1
     languages: [javascript, typescript]
-    severity: WARNING
-    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    severity: INFO
+    message: MD5 and SHA-1 are broken for security use (signatures, integrity against an attacker, passwords). For ids, cache keys and checksums a service asks for they are fine; otherwise use SHA-256 or better, and a password hash (argon2, bcrypt, scrypt) for passwords.
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     pattern-either:
       - patterns:
+          # HMAC with SHA-1 or MD5 is not broken the way a bare digest is (TOTP and many webhook signatures use HMAC-SHA1).
           - pattern-either:
               - pattern: $C.createHash($ALG, ...)
               - pattern: createHash($ALG, ...)
-              - pattern: $C.createHmac($ALG, ...)
               - pattern: $C.subtle.digest($ALG, ...)
           - metavariable-regex:
               metavariable: $ALG
@@ -594,6 +626,10 @@ rules:
       - metavariable-regex:
           metavariable: $LITERAL
           regex: ^["'](?![A-Z][A-Z0-9]*(_[A-Z0-9]+)+["'])
+      # Labels, not credentials: a lowercase word or hyphenated words ('preview', 'user-token'), or a value that says it is not real.
+      - metavariable-regex:
+          metavariable: $LITERAL
+          regex: ^["'](?![a-z]+(-[a-z]+)*["'])(?!(?i:(test|fake|dummy|mock|example|sample|demo|preview|placeholder|your|dev|local)[-_]))
       - focus-metavariable: $LITERAL
 
   - id: relacel.javascript.hardcoded-credentials.jwt-literal-secret

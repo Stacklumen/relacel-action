@@ -92,6 +92,16 @@ app.get("/proxy", async (req, res) => {
   res.json(upstream.data);
 });
 
+const isoOf = (column) => `to_char(${column}, 'YYYY-MM-DD')`;
+
+app.get("/report", async (req, res) => {
+  // ruleid: relacel.javascript.sql-injection.built-query
+  const rows = await db.query(isoOf(req.query.column));
+  // ruleid: relacel.javascript.ssrf.request-url
+  const upstream = await axios({ url: req.query.feed, method: "GET" });
+  res.json({ rows, status: upstream.status });
+});
+
 app.post("/webhook-test", async (req, res) => {
   const target = req.body.callback;
   // ruleid: relacel.javascript.ssrf.request-url

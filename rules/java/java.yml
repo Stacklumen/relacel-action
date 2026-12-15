@@ -675,9 +675,9 @@ rules:
 
   - id: relacel.java.weak-hash.md5-sha1
     languages: [java]
-    severity: WARNING
+    severity: INFO
     message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hash (Argon2, bcrypt, scrypt, PBKDF2) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     pattern-either:
       - patterns:
           - pattern: MessageDigest.getInstance($ALG, ...)

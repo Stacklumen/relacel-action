@@ -85,8 +85,9 @@ Security on for it.
   a hash of each matched line, package names and versions, advisory and
   licence ids, and for each secret its rule, file, line and a fingerprint of
   the line with the secret masked. Never a secret's value (Gitleaks runs with
-  `--redact=100`), never commit authors or emails, and no source code unless
-  you set `include-snippets: true`.
+  `--redact=100`, and the value read back to judge it stays in memory), never
+  commit authors or emails, and no source code unless you set
+  `include-snippets: true`.
 * **What runs:** each engine is downloaded from its own project's GitHub
   release at the version in [engines.lock.json](engines.lock.json) and refused
   unless its SHA-256 is the pinned one. No upstream GitHub Action is used.
@@ -94,6 +95,45 @@ Security on for it.
 * **Pull requests from forks** get no OIDC token from GitHub, so their results
   stay in the run (the job summary lists them) and the job does not fail on
   Relacel's gate.
+
+## What counts as a finding
+
+A scan reports problems in your own code, not in what was built from it or
+borrowed into it, and a string that looks like a key only when it is one.
+
+* **Generated and vendored output** is skipped by the code and
+  infrastructure engines: `dist/`, `build/`, `out/`, `.next/`,
+  `node_modules/`, `vendor/` and the like, minified files (`*.min.js`, or a
+  script whose lines run to thousands of characters), pages a site generator
+  built, lockfiles and manifests of hashes (`*.sync.json`, or any file that
+  is mostly digests). The dependency engine still reads every lockfile.
+* **Test files** (`test/`, `__tests__/`, `fixtures/`, `*.test.ts`,
+  `*_test.go`, `.env.example` and the like) are skipped by the code and
+  infrastructure engines. Secrets in them are reported, and Relacel lists them
+  as *in a test file* at low severity; they never block.
+* **Not secrets:** before a match is sent, the Action judges it from its
+  value (read in memory, never kept or sent) and its name. Publishable keys
+  (Stripe and Clerk `pk_`, Supabase's anon key, a Firebase web key in its
+  config, captcha site keys), digests, UUIDs and ids under a name that says
+  nothing secret, placeholders (`xxxx`, `<your-key>`, a truncated JWT), the
+  key id inside a pre-signed upload form, and entropy guesses in generated
+  output are set aside: counted by reason, and sent only as fingerprints so
+  Relacel can close an earlier report of one. A key in a provider's own format
+  is always reported, wherever it is.
+
+Your repository can say more in an optional `.relacel.yml` at its root:
+
+```yaml
+ignore:          # skipped by every engine, beside the defaults
+  - docs/samples/**
+  - "*.gen.ts"
+include:         # scanned even though a default would skip it
+  - build/scripts/**
+tests: scan      # run the code engines over test files too (default: skip)
+```
+
+A glob without a slash matches a file's name anywhere; one with a slash is
+from the repository's root; a trailing slash means everything under it.
 
 ## Relacel's own scans
 
@@ -115,7 +155,7 @@ states. Relacel pins the exact commit of this repository it runs.
 | `check-run` | `true` | Write the "Relacel security" check (needs `checks: write`). |
 | `include-snippets` | `false` | Send the matched line with each code finding. |
 | `extra-rules` | | Rule files of your own to run beside Relacel's packs. |
-| `paths-ignore` | | Globs the code engine skips. |
+| `paths-ignore` | | Globs every engine skips, beside the defaults and `.relacel.yml`. |
 | `sarif-output` | | Also write the code and infrastructure results as SARIF here, for your own upload to GitHub code scanning. |
 | `upload` | `true` | Off: scan and write the results file only. |
 | `engine-timeout-minutes` | `20` | Per engine. |
@@ -162,6 +202,7 @@ build.gradle without locking, Cargo.toml) is named as a gap with what to commit.
 ```sh
 npm test                                   # everything
 OPENGREP=/path/to/opengrep npm run test:rules   # the rule packs on their fixtures
+GITLEAKS=/path/to/gitleaks node --test test/secrets.test.mjs   # what is and is not a secret, end to end
 node scripts/coverage-table.mjs            # rewrite rules/COVERAGE.md
 node scripts/install-engine.mjs opengrep   # a pinned, verified engine, printed path
 node scripts/pin-engines.mjs trivy 0.78.0  # re-pin (review the diff and the release first)

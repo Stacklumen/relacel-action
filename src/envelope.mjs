@@ -4,8 +4,10 @@
  * code and infrastructure, the dependency engine's JSON for packages, a
  * redacted list for secrets) beside what Relacel needs to say what was
  * covered: the languages, infrastructure and manifests found, and every
- * engine that ran, its version, its rule packs, how long it took and
- * whether it finished.
+ * engine that ran, its version, its rule packs, how long it took, whether
+ * it finished and what it set aside (counts by reason). Matches the secrets
+ * engine judged not to be secrets travel as fingerprints and a reason
+ * (secretsSetAside), so Relacel can close an earlier report of one.
  *
  * Bounded: gzip-compressed it must fit Relacel's limit (MAX_GZIP). When it
  * does not, the least important results are dropped first (low severity
@@ -17,7 +19,7 @@ import {gzipSync} from 'node:zlib';
 export const SCHEMA = 'relacel.scan/v1';
 export const MAX_GZIP = 3_800_000;
 
-export function buildEnvelope({actionVersion, commit, repository, startedAt, finishedAt, detected, engines, history, sarif, osv, secrets, devOnly}) {
+export function buildEnvelope({actionVersion, commit, repository, startedAt, finishedAt, detected, engines, history, sarif, osv, secrets, secretsSetAside, devOnly}) {
   const parsed = new Set((osv?.results ?? []).filter((r) => r.source?.type !== 'image').map((r) => r.source?.path));
   return {
     schema: SCHEMA,
@@ -31,7 +33,7 @@ export function buildEnvelope({actionVersion, commit, repository, startedAt, fin
     manifests: detected.manifests.map((m) => ({...m, read: m.readable && (parsed.size ? parsed.has(m.path) || [...parsed].some((p) => p.endsWith(`/${m.path}`) || p === m.path) : false)})),
     engines,
     history: history ?? null,
-    results: {sarif: sarif ?? [], osv: osv ?? {results: []}, secrets: secrets ?? [], devOnly: devOnly ?? {}},
+    results: {sarif: sarif ?? [], osv: osv ?? {results: []}, secrets: secrets ?? [], secretsSetAside: secretsSetAside ?? [], devOnly: devOnly ?? {}},
     truncated: {sarif: false, osv: false, secrets: false},
   };
 }
@@ -65,6 +67,7 @@ export function fit(env, max = MAX_GZIP) {
       .slice(0, 200);
   }
   if (sizeOf(env) <= max) return env;
+  env.results.secretsSetAside = (env.results.secretsSetAside ?? []).slice(0, 500);
   env.results.secrets = env.results.secrets.slice(0, 500);
   env.truncated.secrets = true;
   return env;

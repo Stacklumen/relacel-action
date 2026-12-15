@@ -107,8 +107,23 @@ export function toSarif(out, {version, packs, snippets = false, root = ''}) {
   };
 }
 
+/**
+ * Leave out the results `skip` says to (paths.mjs skipCode: generated, test
+ * or ignored files the engine read anyway), counted by reason.
+ */
+export function dropSkipped(out, skip) {
+  const counts = {};
+  if (!skip || !Array.isArray(out?.results)) return counts;
+  out.results = out.results.filter((r) => {
+    const why = skip(String(r.path ?? '').replace(/^\.\//, ''));
+    if (why) counts[why] = (counts[why] ?? 0) + 1;
+    return !why;
+  });
+  return counts;
+}
+
 /** Run the packs. Resolves with the SARIF and what ran; never throws for findings. */
-export async function scanSast({bin, root, packs, extraConfigs = [], exclude = [], timeoutMs, snippets = false, version}) {
+export async function scanSast({bin, root, packs, extraConfigs = [], exclude = [], skip = null, timeoutMs, snippets = false, version}) {
   const infos = packs.map(packInfo).filter(Boolean);
   if (!infos.length && !extraConfigs.length) return {status: 'skipped', reason: 'No language here has a Relacel rule pack.', packs: [], sarif: null, parseErrors: 0};
   const args = ['scan', '--json', '--quiet', '--no-rewrite-rule-ids', '--taint-intrafile', '--timeout', '30', '--max-target-bytes', '2000000'];
@@ -120,6 +135,7 @@ export async function scanSast({bin, root, packs, extraConfigs = [], exclude = [
   const res = await run(bin, args, {cwd: root, timeoutMs});
   const out = parseJson(res.stdout);
   if (!out) return {status: 'failed', reason: res.timedOut ? 'Timed out.' : clip(res.stderr || `exit ${res.code}`, 500), packs: infos, sarif: null, parseErrors: 0};
+  const setAside = dropSkipped(out, skip);
   const errors = out.errors ?? [];
   const ruleErrors = errors.filter((e) => /rule/i.test(e.type ?? '') && e.level === 'error');
   const parseErrors = errors.filter((e) => /syntax|parse|lexical/i.test(e.type ?? '')).length;
@@ -130,5 +146,6 @@ export async function scanSast({bin, root, packs, extraConfigs = [], exclude = [
     sarif: toSarif(out, {version, packs: infos.map((p) => p.id), snippets, root}),
     parseErrors,
     scanned: Array.isArray(out.paths?.scanned) ? out.paths.scanned.length : null,
+    setAside,
   };
 }

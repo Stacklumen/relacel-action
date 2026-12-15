@@ -30,6 +30,24 @@ export function renderResults(list: HTMLElement, items: Comment[]): void {
   }
 }
 
+const THEME_CSS = ".comment { color: #111; }";
+
+export function Themed({ css }: { css: string }) {
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: css }} />
+      <div className="theme" dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
+    </>
+  );
+}
+
+export function renderCard(card: HTMLElement, item: Comment, from: HTMLTemplateElement, markup: string): void {
+  card.innerHTML = `<p class="who">${escapeHtml(item.author)}</p><p>${escHtml(item.body)}</p>`;
+  card.insertAdjacentHTML("beforeend", `<small>${escapeHtml(item.author)}</small>`);
+  card.innerHTML = from.innerHTML;
+  card.innerHTML = sanitizeMarkup(markup);
+}
+
 export function showSearchTerm(): void {
   const term = new URLSearchParams(location.search).get("q");
   const p = document.createElement("p");

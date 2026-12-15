@@ -222,9 +222,9 @@ rules:
 
   - id: relacel.elixir.weak-hash.md5-sha1
     languages: [elixir]
-    severity: WARNING
+    severity: INFO
     message: MD5 and SHA-1 (:sha) are broken for security. Use :sha256 or better, and a password hash (Argon2, Bcrypt, Pbkdf2) for passwords.
-    metadata: {relacel-class: weak-hash, relacel-severity: medium, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: medium, source: relacel}
+    metadata: {relacel-class: weak-hash, relacel-severity: low, cwe: ["CWE-328"], owasp: ["A02:2021"], confidence: low, source: relacel}
     pattern-either:
       - patterns:
           - pattern-either:
