@@ -19,6 +19,7 @@ import {toSarif, lineHash, packInfo} from '../src/scanners/opengrep.mjs';
 import {imageAsOsv} from '../src/scanners/trivy.mjs';
 import {buildEnvelope, fit, gzipEnvelope, SCHEMA} from '../src/envelope.mjs';
 import {annotationsOf, commitOf, summaryMarkdown} from '../src/report.mjs';
+import {randomBytes} from 'node:crypto';
 /* A provider-shaped prefix, put together at run time so no file in this public repository holds one. */
 const LIVE = ['sk', 'live', ''].join('_');
 
@@ -196,7 +197,7 @@ test('the envelope: its schema, what each engine did, and which manifests were r
 
 test('an envelope too large is cut from the least severe up, and says so', () => {
   const results = [];
-  for (let i = 0; i < 6000; i++) results.push({ruleId: `r${i}`, level: i % 3 === 0 ? 'error' : i % 3 === 1 ? 'warning' : 'note', message: {text: `x${i} `.repeat(30) + Math.random()}, locations: []});
+  for (let i = 0; i < 6000; i++) results.push({ruleId: `r${i}`, level: i % 3 === 0 ? 'error' : i % 3 === 1 ? 'warning' : 'note', message: {text: `x${i} `.repeat(30) + randomBytes(48).toString('hex')}, locations: []});
   const env = buildEnvelope({actionVersion: '1', commit: {}, repository: null, startedAt: null, finishedAt: null, detected, engines: [], history: null, sarif: [{engine: 'opengrep', log: {runs: [{results}]}}], osv: {results: []}, secrets: [], devOnly: {}});
   fit(env, 120_000);
   assert.equal(env.truncated.sarif, true);
