@@ -133,7 +133,10 @@ export function judgeFinding(f, {text, path, pathKind}) {
   const decoded = (f.Tags ?? []).map((t) => /^decoded:(\w+)$/.exec(String(t))?.[1]).find(Boolean) ?? null;
   const {value, context} = valueOf({line, match: f.Match, startColumn: end > start ? 1 : f.StartColumn, endColumn: f.EndColumn, decoded});
   const around = lines.slice(Math.max(0, start - 6), end + 5).join('\n');
-  return judgeSecret({rule: String(f.RuleID ?? ''), value: end > start ? line : value, keyName: keyNameOf(f.Match), context: `${context}\n${around}`, pathKind, path});
+  const rule = String(f.RuleID ?? '');
+  /* A key block is judged whole; any other match that runs onto the next line (a name, then its value under it) by the value found in it. */
+  const judged = end > start && (rule === 'private-key' || !value) ? line : value;
+  return judgeSecret({rule, value: judged, keyName: keyNameOf(f.Match), context: `${context}\n${around}`, pathKind, path});
 }
 
 /**

@@ -27,6 +27,11 @@ rules:
           - metavariable-regex:
               metavariable: $X
               regex: ^(?!\d+$)
+          # Only text that reads as SQL: markup, paths and messages built the same way are not queries.
+          - pattern: $STR
+          - metavariable-regex:
+              metavariable: $STR
+              regex: (?is)^.*?(?:\b|\\[nrt])(select\b.+\bfrom\b|insert\s+into\b|update\b.+\bset\b|delete\s+from\b|where\b|order\s+by\b|group\s+by\b|having\b|values\s*\(|returning\b|union\s+(all\s+)?select\b|on\s+conflict\b|join\s+[\w."]+\s+on\b|(and|or)\s+[\w."]+\s*(=|<>|!=|<=|>=|<|>|like\b|ilike\b|in\b|is\b)|(create|alter|drop|truncate)\s+(table|index|view|schema|function|type|sequence|trigger)\b)
           - focus-metavariable: $X
       - patterns:
           - pattern-either:
@@ -360,6 +365,26 @@ rules:
       - pattern: ctx.query
       - pattern: ctx.params
     pattern-sanitizers:
+      # What one of the project's own modules returns is not taken to carry the request's text: the engine cannot see inside it (they mostly build fixed addresses or escaped markup). Built-ins and libraries still pass it on.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import {$F} from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import $F from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import * as $F from "$MOD";
+                  ...
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^["'`]?\.{1,2}/
+          - pattern-either:
+              - pattern: $F(...)
+              - pattern: $F.$M(...)
+      # What an outbound request answers is the other server's page, not this request reflected back (the SSRF rule covers who chose the address).
+      - pattern: fetch(...)
       - pattern-either:
           - pattern: escapeHtml(...)
           - pattern: escape(...)
@@ -499,6 +524,24 @@ rules:
               regex: ^(Query|Param|Body|Headers)$
           - focus-metavariable: $P
     pattern-sanitizers:
+      # What one of the project's own modules returns is not taken to carry the request's text: the engine cannot see inside it (they mostly build fixed addresses or escaped markup). Built-ins and libraries still pass it on.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import {$F} from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import $F from "$MOD";
+                  ...
+              - pattern-inside: |
+                  import * as $F from "$MOD";
+                  ...
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^["'`]?\.{1,2}/
+          - pattern-either:
+              - pattern: $F(...)
+              - pattern: $F.$M(...)
       - patterns:
           - pattern-either:
               - pattern: '"$PREFIX" + $X'
@@ -520,8 +563,28 @@ rules:
           - pattern-either:
               - pattern: fetch($URL, ...)
               - pattern: axios($URL, ...)
-              - pattern: got($URL, ...)
-              - pattern: needle($M, $URL, ...)
+              # got() and needle() are the HTTP libraries only when imported as them: a project's own got() helper is not.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import $G from "got";
+                          ...
+                      - pattern-inside: |
+                          import {got as $G} from "got";
+                          ...
+                      - pattern-inside: |
+                          const $G = require("got");
+                          ...
+                  - pattern: $G($URL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import $G from "needle";
+                          ...
+                      - pattern-inside: |
+                          const $G = require("needle");
+                          ...
+                  - pattern: $G($M, $URL, ...)
               - patterns:
                   - pattern: '$CLIENT({..., url: $URL, ...})'
                   # json({url}), redirect({url}) and the like answer with a url; only an HTTP client fetches one.
