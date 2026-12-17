@@ -16,8 +16,8 @@ import {existsSync, mkdtempSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomBytes} from 'node:crypto';
-import {isPlaceholder, isPresigned, judgeSecret, keyNameOf, modeOf, valueOf} from '../src/secret-values.mjs';
-import {scanSecrets, blobsAt} from '../src/scanners/gitleaks.mjs';
+import {isObjectKey, isPlaceholder, isPresigned, judgeSecret, keyNameOf, modeOf, valueOf} from '../src/secret-values.mjs';
+import {scanSecrets, blobsAt, judgeFinding} from '../src/scanners/gitleaks.mjs';
 import {pathRules, repoConfig} from '../src/paths.mjs';
 
 const ALNUM = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -47,6 +47,7 @@ const P = {
   publishable: (mode) => ['pk', mode, ''].join('_'),
   google: ['AI', 'za'].join(''),
   awsId: ['AK', 'IA'].join(''),
+  consent: (kind) => ['slc', kind, ''].join('_'),
   pem: (kind) => ['-----BEGIN', kind, 'KEY-----'].join(' '),
   pemEnd: (kind) => ['-----END', kind, 'KEY-----'].join(' '),
 };
@@ -68,6 +69,30 @@ test('publishable by design: pk_ keys, the anon JWT, a Firebase web key in its c
   assert.equal(judgeSecret({rule: 'generic-api-key', value: rand(40), keyName: 'data-sitekey'}).aside, 'publishable');
   assert.equal(judgeSecret({rule: 'generic-api-key', value: rand(64), keyName: 'VAPID_PUBLIC_KEY'}).aside, 'publishable');
   assert.equal(judgeSecret({rule: 'generic-api-key', value: `${P.stripeSecret('live')}${rand(24)}`, keyName: 'publicKey'}).aside, null, 'a secret format under a "public" name is still a secret');
+
+  assert.equal(judgeSecret({rule: 'generic-api-key', value: `${P.consent('pub')}${rand(24)}`, keyName: 'data-key'}).aside, 'publishable', 'a Relacel Consent site key is meant for the page');
+  assert.equal(judgeSecret({rule: 'generic-api-key', value: `${P.consent('sec')}${rand(32)}`, keyName: 'publicKey'}).aside, null, 'its secret key is not, whatever it is named');
+});
+
+test('an object\u2019s key names an entry: an option id mapped to its label is not a credential', () => {
+  const id = hex(32);
+  const map = `const SOURCE_LABELS = {\n  '${hex(32)}': 'Facebook',\n  '${id}': 'Yelp',\n};`;
+  assert.equal(isObjectKey(id, map), true);
+  assert.equal(isObjectKey(id, `${id}: Yelp`), true, 'a YAML key too');
+  assert.equal(isObjectKey(id, `facebook_secret: '${id}'`), false, 'a value after its name is not a key');
+  assert.equal(isObjectKey(id, `https://cdn.example.com/${id}:443`), false);
+  assert.equal(judgeSecret({rule: 'facebook-secret', value: id, keyName: 'Facebook', context: map}).aside, 'identifier');
+  assert.equal(judgeSecret({rule: 'facebook-secret', value: id, keyName: 'facebook_secret', context: `facebook_secret = '${id}'`}).aside, null);
+  const sk = `${P.stripeSecret('live')}${rand(24)}`;
+  assert.equal(judgeSecret({rule: 'stripe-access-token', value: sk, context: `{'${sk}': 'live'}`}).aside, null, 'a secret format is reported even as a key');
+
+  /* The engine's match ran from 'Facebook' on one line to the next line's id: the id is what is judged, not both lines. */
+  const text = map.split('\n').slice(1, 3).join('\n');
+  const f = {RuleID: 'facebook-secret', StartLine: 1, EndLine: 2, Match: "Facebook',\n  'REDACTED", StartColumn: 39, EndColumn: 36};
+  assert.equal(judgeFinding(f, {text, path: 'src/labels.ts', pathKind: null}).aside, 'identifier');
+  const block = `${P.pem('PRIVATE')}\n${randomBytes(600).toString('base64').match(/.{1,64}/g).join('\n')}\n${P.pemEnd('PRIVATE')}`;
+  const lines = block.split('\n').length;
+  assert.equal(judgeFinding({RuleID: 'private-key', StartLine: 1, EndLine: lines, Match: 'REDACTED', StartColumn: 1, EndColumn: 30}, {text: block, path: 'k.pem', pathKind: null}).aside, null, 'a key block is still judged whole');
 });
 
 test('digests, UUIDs and ids: not secrets for an entropy guess, unless the name says secret, token, password or api key', () => {

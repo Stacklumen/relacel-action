@@ -256,16 +256,16 @@ rules:
   - id: relacel.python.xxe.unsafe-xml-parser
     languages: [python]
     severity: ERROR
-    message: The standard XML parsers and lxml with resolve_entities on read external entities. Use defusedxml, or lxml with resolve_entities=False and no_network=True.
+    message: This parser reads external entities, so a crafted document can read local files or reach internal addresses. Leave external entities off (lxml resolve_entities=False or 'internal', no_network=True; SAX feature_external_ges off), or use defusedxml.
     metadata: {relacel-class: xxe, relacel-severity: high, cwe: ["CWE-611"], owasp: ["A05:2021"], confidence: medium, source: relacel}
+    # The standard library's parsers (ElementTree, minidom, pulldom, SAX) have not read external entities by default since Python 3.7.1: only turning them on, or lxml told to, does.
     pattern-either:
-      - pattern: xml.etree.ElementTree.fromstring(...)
-      - pattern: xml.etree.ElementTree.parse(...)
-      - pattern: xml.dom.minidom.parseString(...)
-      - pattern: xml.dom.minidom.parse(...)
-      - pattern: xml.sax.parseString(...)
       - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
       - pattern: lxml.etree.XMLParser(..., no_network=False, ...)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_ges, True)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_pes, True)
+      - pattern: $P.setFeature("http://xml.org/sax/features/external-general-entities", True)
+      - pattern: $P.setFeature("http://xml.org/sax/features/external-parameter-entities", True)
 
   - id: relacel.python.code-injection.eval-exec
     languages: [python]

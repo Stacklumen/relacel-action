@@ -12,14 +12,17 @@
  *
  *   publishable  a key that is public by design: Stripe and Clerk pk_live_ /
  *                pk_test_, Supabase's anon key (a JWT whose role is anon) and
- *                sb_publishable_, Mapbox pk., PostHog phc_, a Firebase web
- *                API key in a Firebase config, a captcha site key, anything
- *                named a public key
+ *                sb_publishable_, Mapbox pk., PostHog phc_, Relacel Consent
+ *                slc_pub_, a Firebase web API key in a Firebase config, a
+ *                captcha site key, anything named a public key
  *   digest       an entropy guess (generic-api-key) on a hex digest, a UUID
  *                or an SRI hash, unless it was assigned to a name that says
  *                secret, token, password or api key
  *   identifier   an entropy guess on something named like an id that
- *                happens to end in "key": request_key, cache_key, sort_key ...
+ *                happens to end in "key": request_key, cache_key, sort_key ...;
+ *                or any value written as an object's key ({'3f2a…': 'Yelp'}),
+ *                which names an entry (an option id, a lookup's key): a
+ *                credential is a value, not a key
  *   placeholder  xxxx, <your-key>, ${KEY}, "...", a truncated JWT, a private
  *                key block with no key in it, jwt.io's sample token
  *   presigned    an access key id (or a form field) inside a pre-signed
@@ -36,7 +39,7 @@
 export const GENERIC_RULES = new Set(['generic-api-key']);
 
 /** Prefixes that only secrets carry: a name saying "public" never makes these publishable. */
-const SECRET_PREFIX = /^(?:(?:sk|rk)_(?:live|test|prod)_|whsec_|gh[pousr]_|github_pat_|glpat-|xox[abposr]-|AKIA|ASIA|sk-|sbp_|sb_secret_|shp(?:at|ss|ca|pa)_|npm_|pypi-|SG\.|dop_v1_|lin_api_|sntrys_|phx_|-----BEGIN)/;
+const SECRET_PREFIX = /^(?:(?:sk|rk)_(?:live|test|prod)_|whsec_|gh[pousr]_|github_pat_|glpat-|xox[abposr]-|AKIA|ASIA|sk-|sbp_|sb_secret_|slc_sec_|shp(?:at|ss|ca|pa)_|npm_|pypi-|SG\.|dop_v1_|lin_api_|sntrys_|phx_|-----BEGIN)/;
 
 const HEX_DIGEST = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128}|[0-9A-F]{32}|[0-9A-F]{40}|[0-9A-F]{64})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,6 +103,14 @@ function emptyKeyBlock(v) {
 /** A pre-signed upload policy or URL: an access key id there is public by design. */
 export const isPresigned = (text) => /X-Amz-Credential|AWSAccessKeyId|x-amz-credential/.test(text) && /X-Amz-Signature|x-amz-signature|Signature=|"policy"|"expiration"|"conditions"/.test(text);
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The value is written as an object's key ('3f2a…': 'Yelp', or a YAML key): it names an entry, it is not one. */
+export function isObjectKey(v, text) {
+  if (!v) return false;
+  return new RegExp(`(?:^|[{,\\s])(["'\`]?)${escapeRe(v)}\\1\\s*:(?![:=])`, 'm').test(String(text ?? ''));
+}
+
 /** Live or test mode, where the format says (sk_live_, rk_test_ ...). */
 export function modeOf(v) {
   const m = /^[a-z]{2,8}_(live|test|prod)_/i.exec(String(v ?? ''));
@@ -134,7 +145,7 @@ function valueVerdict({rule, v, keyName, context, generic}) {
   if ((rule === 'aws-access-token' || generic) && isPresigned(context)) return out('presigned');
   if (!v) return out(null);
 
-  if (/^pk_(?:live|test)_[A-Za-z0-9_$=-]{8,}$/.test(v) || /^sb_publishable_/.test(v) || /^pk\.eyJ/.test(v) || /^phc_[A-Za-z0-9]{20,}$/.test(v)) return out('publishable');
+  if (/^pk_(?:live|test)_[A-Za-z0-9_$=-]{8,}$/.test(v) || /^sb_publishable_/.test(v) || /^pk\.eyJ/.test(v) || /^phc_[A-Za-z0-9]{20,}$/.test(v) || /^slc_pub_[A-Za-z0-9]{16,}$/.test(v)) return out('publishable');
   const jwt = jwtVerdict(v);
   if (jwt) return out(jwt);
   if (/^AIza[0-9A-Za-z_-]{35}$/.test(v) && /firebase|authDomain|messagingSenderId|storageBucket|measurementId/i.test(context)) return out('publishable');
@@ -143,6 +154,7 @@ function valueVerdict({rule, v, keyName, context, generic}) {
 
   if (rule === 'private-key' && emptyKeyBlock(v)) return out('placeholder');
   if (rule !== 'private-key' && isPlaceholder(v)) return out('placeholder');
+  if (rule !== 'private-key' && !SECRET_PREFIX.test(v) && isObjectKey(v, context)) return out('identifier');
 
   if (generic) {
     if (isDigest(v) && (HASH_NAME.test(keyName) || !SECRET_NAME.test(keyName))) return out('digest');

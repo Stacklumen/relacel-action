@@ -4,6 +4,8 @@ import pickle
 import random
 import subprocess
 import xml.etree.ElementTree as ET
+import xml.sax
+import xml.sax.handler
 
 import flask
 import ldap
@@ -108,8 +110,11 @@ def login():
 def parse(xml_text):
     # ruleid: relacel.python.xxe.unsafe-xml-parser
     parser = etree.XMLParser(resolve_entities=True)
+    reader = xml.sax.make_parser()
     # ruleid: relacel.python.xxe.unsafe-xml-parser
-    return ET.fromstring(xml_text), parser
+    reader.setFeature(xml.sax.handler.feature_external_ges, True)
+    # The standard library's parser does not read external entities: not a finding.
+    return ET.fromstring(xml_text), parser, reader
 
 
 def calc(expr):

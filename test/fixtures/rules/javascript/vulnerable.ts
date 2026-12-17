@@ -11,6 +11,7 @@ import { Controller, Get, Query, Param } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import Handlebars from "handlebars";
 import type { Context } from "koa";
+import got from "got";
 
 const prisma = new PrismaClient();
 
@@ -22,6 +23,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // ruleid: relacel.javascript.ssrf.request-url
   const upstream = await fetch(target);
   return NextResponse.json({ rows, status: upstream.status });
+}
+
+export async function PUT(request: NextRequest): Promise<NextResponse> {
+  const feed = request.nextUrl.searchParams.get("feed") ?? "";
+  // ruleid: relacel.javascript.ssrf.request-url
+  const fetched = await got(feed);
+  return NextResponse.json({ status: fetched.statusCode });
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
