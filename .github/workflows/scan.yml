@@ -27,7 +27,7 @@ on:
         type: string
         default: auto
       paths-ignore:
-        description: Globs the code engine skips, comma separated.
+        description: Globs every engine skips, comma separated, beside the defaults and the repository's .relacel.yml.
         type: string
         default: ''
       relacel-url:
