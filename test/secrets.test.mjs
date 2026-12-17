@@ -123,6 +123,13 @@ test('placeholders: xxxx, <your-key>, ${KEY}, "...", sequences, a truncated JWT,
   assert.equal(isPlaceholder('test-secret-001'), true);
 });
 
+test('a capture that is the file\u2019s own syntax is not a value; a password with spaces still is', () => {
+  assert.equal(judgeSecret({rule: 'kubernetes-secret-yaml', value: 'pattern-not:', keyName: 'stringData'}).aside, 'placeholder', 'a bare YAML key');
+  assert.equal(judgeSecret({rule: 'kubernetes-secret-yaml', value: 'pattern-not: "stringData', keyName: 'stringData'}).aside, 'placeholder');
+  assert.equal(judgeSecret({rule: 'generic-api-key', value: 'correct horse battery staple', keyName: 'password'}).aside, null);
+  assert.equal(judgeSecret({rule: 'kubernetes-secret-yaml', value: rand(40)}).aside, null);
+});
+
 test('pre-signed uploads: the access key id inside a policy or URL is public by design', () => {
   const id = `${P.awsId}${rand(16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567')}`;
   const policy = JSON.stringify({expiration: '2026-12-01T00:00:00Z', conditions: [{bucket: 'uploads'}, {'X-Amz-Credential': `${id}/20261201/us-east-1/s3/aws4_request`}, {key: `images/${hex(24)}/a.webp`}]});
