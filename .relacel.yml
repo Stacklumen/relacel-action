@@ -1,0 +1,6 @@
+# The scanner's own test data: deliberately vulnerable lockfiles, rule
+# fixtures and sample keys, kept so the tests prove each engine finds them.
+# Not this repository's code, so its own scans skip them.
+ignore:
+  - test/fixtures/**
+  - test/samples/**

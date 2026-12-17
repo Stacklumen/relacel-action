@@ -24,7 +24,8 @@
  *                which names an entry (an option id, a lookup's key): a
  *                credential is a value, not a key
  *   placeholder  xxxx, <your-key>, ${KEY}, "...", a truncated JWT, a private
- *                key block with no key in it, jwt.io's sample token
+ *                key block with no key in it, jwt.io's sample token, or a
+ *                capture that is a line of the file's own syntax
  *   presigned    an access key id (or a form field) inside a pre-signed
  *                upload policy or URL: the id is public in those by design,
  *                the signature expires, and no secret key is there
@@ -154,6 +155,8 @@ function valueVerdict({rule, v, keyName, context, generic}) {
 
   if (rule === 'private-key' && emptyKeyBlock(v)) return out('placeholder');
   if (rule !== 'private-key' && isPlaceholder(v)) return out('placeholder');
+  /* The engine's capture ran into the file's own syntax (pattern-not: "stringData, or the bare key pattern-not:): config, not a value. A password with spaces has no key syntax in it and is still judged. */
+  if (rule !== 'private-key' && (/^[\w.-]+:$/.test(v) || (/\s/.test(v) && /[:=]\s*["'`]|["'`]\s*[:=]|^[\w.-]+:\s/.test(v)))) return out('placeholder');
   if (rule !== 'private-key' && !SECRET_PREFIX.test(v) && isObjectKey(v, context)) return out('identifier');
 
   if (generic) {
