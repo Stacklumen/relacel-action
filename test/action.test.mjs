@@ -122,9 +122,24 @@ test('dev-only packages from the lockfiles that say so', () => {
     'Pipfile.lock': JSON.stringify({default: {requests: {}}, develop: {pytest: {}, requests: {}}}),
   });
   const out = devOnly(root, [{path: 'package-lock.json'}, {path: 'composer.lock'}, {path: 'Pipfile.lock'}]);
-  assert.deepEqual(out['package-lock.json'].sort(), ['b', 'c']);
+  assert.deepEqual(out['package-lock.json'], ['b@1'], 'an optional dependency installs c too');
   assert.deepEqual(out['composer.lock'], ['phpunit/phpunit']);
   assert.deepEqual(out['Pipfile.lock'], ['pytest']);
+});
+
+test('dev-only is said by version: a copy that ships is never called development-only', () => {
+  const root = tree({
+    'package-lock.json': JSON.stringify({packages: {
+      '': {},
+      'node_modules/vite': {version: '6.4.2'},
+      'node_modules/vitest/node_modules/vite': {version: '5.4.21', dev: true},
+      'node_modules/semver': {version: '6.3.1'},
+      'node_modules/tool/node_modules/semver': {version: '6.3.1', dev: true},
+      'node_modules/@scope/kit': {version: '2.0.0', dev: true},
+      'node_modules/alias': {name: 'real', version: '3.0.0', dev: true},
+    }}),
+  });
+  assert.deepEqual(devOnly(root, [{path: 'package-lock.json'}])['package-lock.json'].sort(), ['@scope/kit@2.0.0', 'real@3.0.0', 'vite@5.4.21']);
 });
 
 test('secrets: no value, no author or email, a fingerprint from the masked line (files) or the commit (history)', () => {

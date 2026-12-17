@@ -52,7 +52,14 @@ export function prune(out, root = '') {
 
 /* ── Dev-only dependencies, from the lockfiles that say so ─────────────── */
 
-/** Names of packages only development needs, per lockfile path (npm, composer, Pipfile, poetry). Best effort: unreadable files say nothing. */
+/**
+ * Packages only development needs, per lockfile path. npm's are
+ * "name@version": a lockfile can hold one version that ships and another
+ * only a test tool uses, and a version is development-only when every copy
+ * of it is ("devOptional" is not: an optional dependency installs it too).
+ * The others (composer, Pipfile, poetry, pnpm) are bare names, every
+ * version. Best effort: unreadable files say nothing.
+ */
 export function devOnly(root, manifests) {
   const out = {};
   for (const m of manifests) {
@@ -67,10 +74,15 @@ export function devOnly(root, manifests) {
     const names = new Set();
     if (name === 'package-lock.json' || name === 'npm-shrinkwrap.json') {
       const j = parseJson(text);
+      const ships = new Set();
       for (const [k, v] of Object.entries(j?.packages ?? {})) {
-        if (!k || !(v?.dev === true || v?.devOptional === true)) continue;
-        names.add(k.slice(k.lastIndexOf('node_modules/') + 'node_modules/'.length));
+        const at = k.lastIndexOf('node_modules/');
+        if (at < 0 || !v?.version) continue;
+        const id = `${v.name ?? k.slice(at + 'node_modules/'.length)}@${v.version}`;
+        if (v.dev === true) names.add(id);
+        else ships.add(id);
       }
+      for (const id of ships) names.delete(id);
     } else if (name === 'composer.lock') {
       for (const p of parseJson(text)?.['packages-dev'] ?? []) if (p?.name) names.add(p.name);
     } else if (name === 'Pipfile.lock') {
